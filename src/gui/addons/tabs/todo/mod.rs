@@ -203,9 +203,9 @@ impl Todo {
             || tr("New to-do (Enter)").to_owned(),
             |one| {
                 if one.waits {
-                    trf!("What “{text}” is waiting for, with a link if there is one (Enter)", text = one.text)
+                    trf!("What “{text}” is waiting for", text = one.text)
                 } else {
-                    trf!("Add under “{text}” (Enter)", text = one.text)
+                    trf!("Add under “{text}”", text = one.text)
                 }
             },
         );

@@ -81,7 +81,7 @@ fn open_create(gui: &Gui) -> Outcome {
     };
     gui.background(look, move |done, outcome| match (outcome, done.window.upgrade()) {
         (Ok((repository, branches)), Some(shown)) => show_create(done, &shown, selected, &repository, branches),
-        (Err(problem), _) => done.say(&problem.to_string()),
+        (Err(problem), _) => done.warn(problem),
         (Ok(_), None) => {}
     });
     Ok(())
@@ -140,7 +140,7 @@ fn create(gui: &Gui, window: &AppWindow) {
             done.collapsed.borrow_mut().remove(&opened_from);
             done.rescan();
             done.select(&format!("{DIRECTORY_PREFIX}{}", added.path.display()));
-            done.say(&added.notes.join("\n"));
+            done.warn(added.notes.join("\n"));
         }
     });
 }
@@ -149,7 +149,7 @@ fn create(gui: &Gui, window: &AppWindow) {
 fn open_removal(gui: &Gui) {
     let path = match selected_directory(gui) {
         Ok(path) => path,
-        Err(problem) => return gui.say(&problem.to_string()),
+        Err(problem) => return gui.warn(problem),
     };
     let target = path.clone();
     let work = move |context: &Context| worktree::remove(context, &target, false, false);
@@ -165,7 +165,7 @@ fn open_removal(gui: &Gui) {
                 done.dialog.borrow_mut().removal = path;
                 open(&shown, DialogKind::Removal);
             }
-            Err(problem) => done.say(&problem.to_string()),
+            Err(problem) => done.warn(problem),
         }
     });
 }
@@ -189,7 +189,7 @@ fn confirm_removal(gui: &Gui) {
 pub fn restack(gui: &Gui) {
     let path = match selected_directory(gui) {
         Ok(path) => path,
-        Err(problem) => return gui.say(&problem.to_string()),
+        Err(problem) => return gui.warn(problem),
     };
     let target = path.clone();
     let work = move |context: &Context| restack::preview(context, &target);
@@ -200,13 +200,13 @@ pub fn restack(gui: &Gui) {
         match outcome {
             Ok(found) => {
                 if let Some(reason) = &found.blocked {
-                    return done.say(reason);
+                    return done.warn(reason);
                 }
                 let body = found.lines().join("\n");
                 let texts = [tr("Restack"), &body, found.warning().unwrap_or_default(), tr("Restack")];
                 ask_confirm(done, &shown, texts, Confirm::Restack(path));
             }
-            Err(problem) => done.say(&problem.to_string()),
+            Err(problem) => done.warn(problem),
         }
     });
 }
@@ -215,7 +215,7 @@ pub fn run_restack(gui: &Gui, path: PathBuf) {
     let work = move |context: &Context| restack::run(context, &path);
     gui.spawn(tr("Restacking…"), work, |done, outcome| {
         done.rescan();
-        done.say(&outcome.unwrap_or_else(|problem| problem.to_string()));
+        done.conclude(outcome);
     });
 }
 
@@ -249,7 +249,7 @@ fn repeat_setup(gui: &Gui) {
         move |context| prepare::run(context, &path),
         |done, outcome| {
             if let Some(notes) = report(done, outcome) {
-                done.say(&notes.join("\n"));
+                done.warn(notes.join("\n"));
             }
             show_setup(done);
         },
@@ -277,7 +277,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let dialogs = window.global::<Dialogs<'_>>();
     on!(gui, window, on_new_worktree, |target, _shown| {
         if let Err(problem) = open_create(&target) {
-            target.say(&problem.to_string());
+            target.warn(problem);
         }
     });
     on!(gui, dialogs, on_repository_changed, |target, shown| check(&shown, read_bases(&target, &shown)));

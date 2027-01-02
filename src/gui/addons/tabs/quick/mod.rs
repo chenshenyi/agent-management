@@ -11,7 +11,7 @@ use std::path::Path;
 use super::places;
 use crate::actions::quick::launch::{self, Standing};
 use crate::actions::{Context, quick};
-use crate::gui::addons::tabs::{directory, folder};
+use crate::gui::addons::tabs::directory;
 use crate::model::quick::Quick;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -171,13 +171,7 @@ impl Commands {
         }
         let rows = rows::list(&self.context, self.place(directory), &self.expanded)?;
         let footer = rows.is_empty().then(|| Action::new("new", tr("New quick command…")));
-        let line = if rows.is_empty() {
-            tr("No quick commands yet. Press + to add one.").to_owned()
-        } else if self.all {
-            tr("Commands in all folders").to_owned()
-        } else {
-            trf!("Commands for {folder}", folder = folder(directory))
-        };
+        let lines = rows.is_empty().then(|| tr("No quick commands yet.").to_owned());
         Ok(Response {
             corner: vec![
                 Action::new("all", tr("All folders")).icon("folder").checked(self.all),
@@ -185,7 +179,7 @@ impl Commands {
             ],
             menu: vec![Action::new("new", tr("New quick command…"))],
             rows,
-            lines: vec![line],
+            lines: lines.into_iter().collect(),
             footer: footer.into_iter().collect(),
             message,
             ..Response::default()
@@ -227,8 +221,10 @@ impl Plugin for Commands {
         }
         let directory = directory(query)?;
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
-        let Response { message, confirm, choose, jump, .. } = self.act(&directory, query).unwrap_or_else(failed);
+        let acted = self.act(&directory, query);
+        let outcome = acted.is_ok().into();
+        let Response { message, confirm, choose, jump, .. } = acted.unwrap_or_else(failed);
         let shown = self.show(&directory, message).map_err(|problem| problem.to_string())?;
-        Ok(Response { confirm, choose, jump, ..shown })
+        Ok(Response { outcome, confirm, choose, jump, ..shown })
     }
 }

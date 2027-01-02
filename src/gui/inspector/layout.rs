@@ -36,7 +36,7 @@ pub fn layout_changed(gui: &Gui) {
             },
         };
         if let Err(problem) = gui.panel.save_layout(&layout) {
-            gui.say(&problem.to_string());
+            gui.warn(problem);
         }
         inspector.set_arranged(inspector.get_arranged().wrapping_add(1));
     });

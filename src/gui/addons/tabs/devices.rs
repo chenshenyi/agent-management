@@ -26,6 +26,7 @@ struct Shared {
     working: Vec<String>,
     /// 做完的結果，顯示一次
     message: String,
+    done: bool,
     /// 裝置的狀態變了，下次重列
     stale: bool,
 }
@@ -108,10 +109,11 @@ impl Devices {
         let (context, shared) = (self.context.clone(), Arc::clone(&self.shared));
         self.shared(|all| all.working.push(label.clone()));
         drop(thread::spawn(move || {
-            let message = work(&context).unwrap_or_else(|problem| problem.to_string());
+            let outcome = work(&context);
             let mut all = shared.lock().unwrap_or_else(PoisonError::into_inner);
             all.working.retain(|one| *one != label);
-            all.message = message;
+            all.done = outcome.is_ok();
+            all.message = outcome.unwrap_or_else(|problem| problem.to_string());
             all.stale = true;
         }));
     }
@@ -179,8 +181,9 @@ impl Devices {
     }
 
     fn show(&mut self, directory: &Path) -> Outcome<Response> {
-        let (working, message, stale) =
-            self.shared(|all| (all.working.clone(), mem::take(&mut all.message), mem::take(&mut all.stale)));
+        let (working, message, done) =
+            self.shared(|all| (all.working.clone(), mem::take(&mut all.message), mem::take(&mut all.done)));
+        let stale = self.shared(|all| mem::take(&mut all.stale));
         let usable = self.listed.as_ref().is_some_and(|(at, when, _)| at == directory && when.elapsed() < FRESH);
         if stale || !usable {
             let platforms = wanted(&self.context, directory);
@@ -210,6 +213,7 @@ impl Devices {
             corner: vec![Action::new("reload", tr("Reload")).icon("refresh")],
             lines,
             message,
+            outcome: done.into(),
             pending: !working.is_empty(),
             ..Response::default()
         })
@@ -225,8 +229,10 @@ impl Plugin for Devices {
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
         let done = self.act(&directory, query).unwrap_or_else(failed);
         let shown = self.show(&directory).map_err(|problem| problem.to_string())?;
-        let message = if done.message.is_empty() { shown.message.clone() } else { done.message };
-        Ok(Response { message, prompt: done.prompt, ..shown })
+        if done.message.is_empty() {
+            return Ok(Response { prompt: done.prompt, ..shown });
+        }
+        Ok(Response { message: done.message, outcome: false.into(), prompt: done.prompt, ..shown })
     }
 }
 

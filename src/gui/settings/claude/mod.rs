@@ -160,6 +160,8 @@ fn start(
             one.busy = false;
             match outcome {
                 Ok(new) => then(done, one.found.get_or_insert_default(), new),
+                // 清單還在的說在狀態列；一開始就查不到的，寫在頁面上說明為什麼是空的
+                Err(problem) if one.found.is_some() => done.warn(problem),
                 Err(problem) => one.problem = problem.to_string(),
             }
         }

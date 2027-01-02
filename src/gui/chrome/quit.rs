@@ -47,7 +47,7 @@ pub fn allowed(gui: &Gui) -> bool {
 /// 使用者確認過了
 pub fn now(gui: &Gui) {
     if let Err(error) = slint::quit_event_loop() {
-        gui.say(&error.to_string());
+        gui.warn(error);
     }
 }
 

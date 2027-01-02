@@ -314,7 +314,7 @@ fn start(gui: &Gui, source: Source) {
 /// 放進剪貼簿
 pub fn copy(gui: &Gui, text: &str) {
     if let Err(problem) = open::copy(text) {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
 }
 

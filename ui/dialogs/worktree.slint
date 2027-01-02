@@ -31,7 +31,7 @@ export component WorktreeDialog inherits Modal {
         }
     }
     Caption {
-        text: Dialogs.branch-exists ? @tr("This branch already exists and will be checked out") : @tr("Start point");
+        text: Dialogs.branch-exists ? @tr("The existing branch is used") : @tr("Start point");
     }
     Select {
         model: Dialogs.bases;

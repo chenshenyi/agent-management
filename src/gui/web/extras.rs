@@ -35,7 +35,7 @@ pub fn extras(gui: &Gui, installed: &[Installed]) {
 /// 按了 extension 的按鈕：把目前這一頁交給它
 pub(super) fn extra(gui: &Gui, wanted: &str) {
     let Some(directory) = inspector::selected_directory(gui) else {
-        return gui.say(&web::nothing_open().to_string());
+        return gui.warn(web::nothing_open());
     };
     let Some((name, id)) = wanted.split_once('/').map(|(name, id)| (name.to_owned(), id.to_owned())) else {
         return;

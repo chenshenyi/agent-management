@@ -284,7 +284,7 @@ fn go(gui: &Gui, goal: Goal) {
                     open_chat(done, &adopted, turn);
                     done.rescan();
                 }
-                Err(problem) => done.say(&problem.to_string()),
+                Err(problem) => done.warn(problem),
             });
         }
     }
@@ -293,7 +293,7 @@ fn go(gui: &Gui, goal: Goal) {
 /// 打開一段對話並停在第幾問（從 1 起）；session 已經移除就說一聲
 pub fn open_turn(gui: &Gui, id: &str, turn: usize) {
     if gui.context.borrow().store.get(id).ok().flatten().is_none() {
-        return gui.say(tr("That session has been removed"));
+        return gui.warn(tr("That session has been removed"));
     }
     open_chat(gui, id, turn.saturating_sub(1));
 }

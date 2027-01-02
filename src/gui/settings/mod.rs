@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
+use super::chrome::said::Tone;
 use super::main::events::DIRECTORY_PREFIX;
 use super::main::view::{list, short, sync};
 use super::main::{cards, external};
@@ -61,7 +62,7 @@ fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
     sections::apps::fill(window, &found, folder.as_deref());
     settings.set_unknown(config::unknown_lines(&context, &found).join("\n").into());
     if !found.problems.is_empty() {
-        settings.set_message(found.problems.join("\n").into());
+        gui.warn(found.problems.join("\n"));
     }
     Ok(())
 }
@@ -134,7 +135,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     settings.set_market(market.unwrap_or_default().into());
     window.global::<Scan<'_>>().set_open(false);
     if saved {
-        settings.set_message(SharedString::new());
+        gui.say("");
     }
     window.set_page(PAGE_SETTINGS);
     // 已經在設定頁、層級沒換時不重填整頁，沒儲存的改動才不會掉
@@ -151,7 +152,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
         fill(gui, &window)
     };
     if let Err(problem) = outcome {
-        settings.set_message(problem.to_string().into());
+        gui.warn(problem);
     }
     plugins::open(gui, &window, plugin.unwrap_or_default());
     highlight(gui, &window);
@@ -175,15 +176,14 @@ pub fn select(gui: &Gui, directory: Option<PathBuf>) {
     if *gui.settings_target.borrow() == directory {
         return;
     }
-    let settings = window.global::<Settings<'_>>();
     // 上一層還有存不進去的：留在原地，原因已經寫在頁面上
     if !flush(gui, &window) {
         return;
     }
     gui.settings_target.replace(directory);
-    settings.set_message(SharedString::new());
+    gui.say("");
     if let Err(problem) = fill(gui, &window) {
-        settings.set_message(problem.to_string().into());
+        gui.warn(problem);
     }
     highlight(gui, &window);
 }
@@ -252,16 +252,13 @@ fn toggle(gui: &Gui, window: &AppWindow, wanted: &str) {
 
 /// 設定檔在別處改過：這頁沒有改動就重填，有的話只提醒
 pub fn follow(gui: &Gui, window: &AppWindow) {
-    let settings = window.global::<Settings<'_>>();
     if window.get_page() != PAGE_SETTINGS {
         return;
     }
     if rows::changes(window).is_ok_and(|found| found.is_empty()) {
         finish(gui, window, Ok(()), "");
     } else {
-        settings.set_message(
-            tr("The settings file was changed elsewhere; saving only writes what you changed on this page").into(),
-        );
+        gui.tell(Tone::Note, tr("The settings file was changed elsewhere; only what you change here is saved"));
     }
 }
 
@@ -272,7 +269,7 @@ pub fn relabel(gui: &Gui) {
     };
     let edited: Vec<SettingRow> = window.global::<Settings<'_>>().get_rows().iter().collect();
     if let Err(problem) = fill(gui, &window) {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
     rows::keep_edits(&window, &edited);
 }
@@ -312,11 +309,7 @@ fn store(gui: &Gui, changes: &[Change]) -> Outcome {
 
 /// 做完重填並顯示結果
 fn finish(gui: &Gui, window: &AppWindow, outcome: Outcome, done: &str) {
-    let settings = window.global::<Settings<'_>>();
-    match outcome.and_then(|()| fill(gui, window)) {
-        Ok(()) => settings.set_message(done.into()),
-        Err(problem) => settings.set_message(problem.to_string().into()),
-    }
+    gui.conclude(outcome.and_then(|()| fill(gui, window)).map(|()| done));
 }
 
 /// 把這一頁改過的存起來；沒改就什麼都不做。存不進去時原因寫在頁面上，改的內容留著，回傳 `false`
@@ -326,17 +319,13 @@ pub fn flush(gui: &Gui, window: &AppWindow) -> bool {
         found => found.map_err(Problem::Refused),
     };
     let outcome = found.and_then(|found| store(gui, &found));
-    let settings = window.global::<Settings<'_>>();
     let refilled = outcome.and_then(|()| {
-        settings.set_message(SharedString::new());
+        gui.say("");
         fill_rows(gui, window)?;
         layers::fill(gui, window)
     });
     if let Err(problem) = refilled {
-        settings.set_message(problem.to_string().into());
-        if window.get_page() != PAGE_SETTINGS {
-            gui.say(&problem.to_string());
-        }
+        gui.warn(problem);
         return false;
     }
     folder::fill(gui, window);
@@ -346,7 +335,7 @@ pub fn flush(gui: &Gui, window: &AppWindow) -> bool {
 /// 放棄存不進去的改動，離開
 pub fn discard(gui: &Gui, window: &AppWindow) {
     if let Err(problem) = fill_rows(gui, window) {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
     leave(window);
 }
@@ -359,8 +348,7 @@ fn add_root(gui: &Gui, window: &AppWindow) {
 }
 
 fn change_roots(gui: &Gui, window: &AppWindow, outcome: Outcome) {
-    let message = outcome.and_then(|()| fill_workspace(gui, window)).err().map_or_default(|one| one.to_string());
-    window.global::<Settings<'_>>().set_message(message.into());
+    gui.conclude(outcome.and_then(|()| fill_workspace(gui, window)).map(|()| ""));
     gui.rescan();
 }
 
@@ -384,16 +372,10 @@ pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
     };
     // 寫一次空的改動：重讀設定檔並套用
     let reloaded = write(gui, &[]).map_err(|one| one.to_string());
-    let message = outcome.and_then(|done| reloaded.map(|()| done)).unwrap_or_else(|problem| problem);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_market_busy(false);
-    settings.set_message(message.as_str().into());
+    window.global::<Settings<'_>>().set_market_busy(false);
+    gui.conclude(outcome.and_then(|done| reloaded.map(|()| done)));
     refill_installed(gui, &window);
     addons::forget(gui);
-    // 已經離開設定頁的話，在主畫面告訴使用者
-    if window.get_page() != PAGE_SETTINGS {
-        gui.say(&message);
-    }
     gui.refresh();
     market::show_offered(gui, &window);
 }

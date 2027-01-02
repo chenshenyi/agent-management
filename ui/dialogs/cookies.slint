@@ -13,11 +13,11 @@ export component CookiesDialog inherits Modal {
     init => { sites.focus(); }
 
     Body {
-        text: @tr("You will be signed in to these sites here too, as in Safari. The cookies are kept with the website data of this app; “Clear website data” removes them.");
+        text: @tr("You will be signed in to these sites here too, as in Safari.");
     }
     sites := TextField {
         text <=> Web.sites;
-        placeholder: @tr("Sites, such as github.com, example.com (all sites if empty)");
+        placeholder: @tr("Sites, such as github.com (all if empty)");
         enabled: !Dialogs.busy;
         accepted => { Web.import-confirmed(); }
     }

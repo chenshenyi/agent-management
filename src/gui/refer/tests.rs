@@ -12,6 +12,7 @@ use slint::{ComponentHandle as _, LogicalPosition, LogicalSize, Model as _};
 use super::escape;
 use crate::actions::web::pages;
 use crate::actions::{quick, session, todo, worktree};
+use crate::gui::chrome::said;
 use crate::gui::flow_tests::{Stage, git};
 use crate::gui::inspector;
 use crate::gui::layout_tests::find::{center, choose_at, hold, release};
@@ -273,8 +274,8 @@ fn a_message_is_not_sent_when_what_it_quotes_is_gone() {
     scene.read(1);
     fs::remove_file(scene.shop.join("a.txt")).unwrap();
     scene.stage.window.invoke_send("look".into());
-    scene.stage.wait("the refusal", |stage| !stage.window.get_message().is_empty());
-    let said = scene.stage.window.get_message();
+    scene.stage.wait("the refusal", |stage| !said::text(&stage.window).is_empty());
+    let said = said::text(&scene.stage.window);
     assert!(said.contains("a.txt"), "{said}");
     assert_eq!(scene.tags().len(), 1, "the tag stays");
     assert!(scene.stage.gui.context.borrow().store.holder(&scene.id).unwrap().is_none());

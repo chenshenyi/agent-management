@@ -267,7 +267,7 @@ fn pick(gui: &Gui, row: usize, extend: bool) {
     let single = single.as_deref();
     let Some((path, removed, number)) = spots(&rows, single).into_iter().nth(row).flatten() else {
         drop(state);
-        return gui.say(tr("Comments are kept per repo; this file is outside of it"));
+        return gui.warn(tr("Comments are kept per repo; this file is outside of it"));
     };
     let anchor = state.comments.picked.as_ref().filter(|one| extend && one.path == path && one.removed == removed);
     let anchor = anchor.map_or(number, |one| one.anchor);
@@ -295,7 +295,7 @@ fn act(gui: &Gui, origin: Option<Origin>, work: impl FnOnce(&Context, &Origin) -
     };
     let outcome = work(&gui.context.borrow(), &origin);
     if let Err(problem) = &outcome {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
     reload(gui);
     outcome.is_ok()
@@ -311,7 +311,7 @@ fn save(gui: &Gui, body: &str) {
         (Some(id), _) => act(gui, home, |context, origin| remark::edit(context, origin, &id, body)),
         (None, Some(place)) => act(gui, home, |context, origin| remark::add(context, origin, place, body).map(drop)),
         (None, None) => {
-            gui.say(tr("Pick lines that are next to each other"));
+            gui.warn(tr("Pick lines that are next to each other"));
             false
         }
     };
@@ -349,7 +349,7 @@ fn show(gui: &Gui, id: &str) {
 pub fn show_in(gui: &Gui, directory: &Path, id: &str) {
     match Target::open(directory) {
         Ok(target) => show_from(gui, &target.into(), id),
-        Err(problem) => gui.say(&problem.to_string()),
+        Err(problem) => gui.warn(problem),
     }
 }
 
@@ -386,7 +386,7 @@ fn deliver(gui: &Gui, label: &str, work: impl FnOnce(&Context, &Origin) -> Outco
 }
 
 fn told(gui: &Gui, outcome: Outcome<String>) {
-    gui.say(&outcome.unwrap_or_else(|problem| problem.to_string()));
+    gui.conclude(outcome);
     reload(gui);
     gui.refresh();
 }

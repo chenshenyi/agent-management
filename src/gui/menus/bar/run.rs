@@ -123,7 +123,7 @@ fn command_run(gui: &Gui, window: &AppWindow, command: Command) {
         Command::Documentation | Command::ReportIssue => {
             let address = if command == Command::Documentation { DOCUMENTATION } else { ISSUES };
             if let Err(problem) = open_url(address) {
-                gui.say(&problem.to_string());
+                gui.warn(problem);
             }
         }
         _ => {}

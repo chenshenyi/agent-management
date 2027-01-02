@@ -54,9 +54,10 @@ mod tests {
 
     use super::set;
     use crate::actions::config;
+    use crate::gui::chrome::said;
     use crate::gui::flow_tests::Stage;
     use crate::gui::settings::{select, show};
-    use crate::gui::ui::{FileApps, Settings};
+    use crate::gui::ui::FileApps;
 
     #[test]
     fn an_app_is_set_for_the_layer_being_edited() {
@@ -82,7 +83,7 @@ mod tests {
         assert_eq!(rows(), [entry("md", "Typora", false)]);
         // 不能當副檔名的說明原因，什麼都不寫
         assert!(!set(gui, window, "a/b", Some("X".to_owned())));
-        assert!(window.global::<Settings<'_>>().get_message().contains("letters and digits"));
+        assert!(said::text(window).contains("letters and digits"));
         assert_eq!(rows().len(), 1);
     }
 }

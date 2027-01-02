@@ -12,7 +12,7 @@ pub fn open_folder(gui: &Gui) {
         return;
     };
     if let Err(problem) = open::folder(&gui.context.borrow(), &directory) {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
 }
 
@@ -23,7 +23,7 @@ pub fn copy_folder_path(gui: &Gui) {
     };
     match open::copy_path(&directory) {
         Ok(path) => gui.say(&trf!("Copied: {path}", path)),
-        Err(problem) => gui.say(&problem.to_string()),
+        Err(problem) => gui.warn(problem),
     }
 }
 
@@ -36,6 +36,6 @@ pub fn open_terminal(gui: &Gui) {
         return terminal::act(gui, Request::New { directory });
     }
     if let Err(problem) = open::shell(&gui.context.borrow(), &directory) {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
 }

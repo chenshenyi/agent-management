@@ -1,6 +1,8 @@
 //! 送給分頁 plugin 的一個請求，與回答裡要使用者看的話留多久。
 
-use am_plugin::{Query, Response};
+use am_plugin::{Outcome, Query, Response};
+
+use crate::gui::chrome::said::Tone;
 
 /// 為什麼問
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +50,8 @@ impl Request {
 #[derive(Debug, Default)]
 pub(super) struct Note {
     kept: String,
+    /// `kept` 說的是做完了
+    done: bool,
     passing: String,
 }
 
@@ -60,15 +64,26 @@ impl Note {
         self.passing.clear();
         match answer {
             Err(problem) if kind == Kind::Reread => self.passing.clone_from(problem),
-            Err(problem) => self.kept.clone_from(problem),
+            Err(problem) => self.keep(problem, false),
             Ok(found) if found.message.is_empty() => {}
             Ok(found) if outside && found.pending => self.passing.clone_from(&found.message),
-            Ok(found) => self.kept.clone_from(&found.message),
+            Ok(found) => self.keep(&found.message, found.outcome == Outcome::Done),
         }
     }
 
-    pub(super) fn shown(&self) -> &str {
-        if self.passing.is_empty() { &self.kept } else { &self.passing }
+    fn keep(&mut self, text: &str, done: bool) {
+        text.clone_into(&mut self.kept);
+        self.done = done;
+    }
+
+    /// 說在狀態列的：動作的結果
+    pub(super) fn said(&self) -> (Tone, &str) {
+        (if self.done { Tone::Done } else { Tone::Problem }, &self.kept)
+    }
+
+    /// 寫在分頁裡的：這一次沒讀到的原因、還在做什麼。分頁什麼都沒有時（`blank`）也寫為什麼是空的
+    pub(super) fn inside(&self, blank: bool) -> &str {
+        if blank && self.passing.is_empty() { &self.kept } else { &self.passing }
     }
 }
 
@@ -105,7 +120,7 @@ mod tests {
         let mut note = Note::default();
         let mut after = |kind, outside, answer: Result<Response, String>| {
             note.take(kind, outside, &answer);
-            note.shown().to_owned()
+            format!("{}{}", note.inside(false), if note.inside(false).is_empty() { note.said().1 } else { "" })
         };
         assert_eq!(after(Kind::Act, false, said("not committed", true)), "not committed");
         assert_eq!(after(Kind::Reread, false, said("", true)), "not committed");

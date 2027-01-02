@@ -64,7 +64,7 @@ fn create(gui: &Gui, window: &AppWindow) {
         if let Some(made) = check(&shown, outcome) {
             close(&shown);
             done.select(&session_key(&made.session.id));
-            done.say(&made.notes.join("\n"));
+            done.warn(made.notes.join("\n"));
         }
     });
 }

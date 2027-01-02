@@ -169,7 +169,7 @@ fn a_real_device_test_is_queued_from_the_tab_for_the_folder_it_was_opened_in() {
     assert_eq!(buttons, [("approve", "Passed"), ("reject", "Send back")]);
     assert!(row.aside.is_empty(), "不能有打開模擬器的按鈕");
     assert!(row.meta.contains("TestFlight 12"), "{}", row.meta);
-    assert!(ask(&mut plugin, work, "edit", &item.id, "").lines[0].contains("until you decide"));
+    assert_eq!(ask(&mut plugin, work, "edit", &item.id, "").lines, [""; 0]);
     ask(&mut plugin, work, "cancel", "", "");
 
     let comment = format!("set:comment:{}", item.id);

@@ -84,7 +84,7 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
   下載或核對失敗就停，原本裝的照舊，不改用建置。其他情況用 `cargo install --locked --path` 從原始碼建置。
   雜湊跟著使用者確認的 commit，只保證拿到清單上的檔案，不保證它是從那份原始碼建的。讀不懂 `artifacts` 的舊版 App 照舊建置。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`、`locale`，有翻譯時 `messages`，視情況 `action`、`targets`），stdout 一個 JSON
-  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`filters`、`footer`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
+  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`filters`、`footer`、`open`、`outcome`）；10 秒沒結束就停掉，最多讀 64 KiB。
   選填的 `active`（狀態列那一格標成作用中）與 `actions[].checked`（目前選中的項目）不給就是假。
 - 回答的型別在 `crates/plugin-api`，說明檔與請求的在 `crates/features/market/src/external.rs`。
 - 常駐連線（協定 3，`plugin.json` 寫 `"protocol": 3`）：一個 extension 一個行程，一直開著。stdin 一行一個請求（欄位同上，多一個 `id`），
@@ -239,7 +239,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 與 `footer`（文字按鈕，接在 `lines` 最後一行的右邊，放不下就到它下面；`checked` 的是主要按鈕）。`lines` 顯示在列的上面（常用來說明或「沒有東西」）；`show` 請主程式在中間欄看分頁那個 repo 的一個 commit（`commit`，有 `path` 是其中一個檔案的改動）。
 
 主程式送給分頁 extension 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、文字按鈕是它們的 `id`
-（右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`（顯示成警告）。
+（右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`：顯示在狀態列，當成失敗的原因；做成了的結果另外給 `outcome: "done"`，過幾秒自己收掉。
 
 **資料夾樹與檔案清單**跟內建分頁畫成同一個樣子，不需要相依任何 extension，給下面這些欄位就好：
 

@@ -198,9 +198,6 @@ export component ScanSection inherits VerticalLayout {
         }
     }
     Heading { text: @tr("File types in your folders"); }
-    Caption {
-        text: @tr("Looks at the text files in every folder in the sidebar. Files that .gitignore leaves out are not counted.");
-    }
     if Scan.problem != "": Caption {
         text: Scan.problem;
         color: Theme.warning;
@@ -259,7 +256,7 @@ export component ScanSection inherits VerticalLayout {
         }
         PickSection {
             title: @tr("Installed, not in your files");
-            note: @tr("Code blocks in replies use these languages too; clear the ones you want to keep.");
+            note: @tr("Code blocks in replies use these too; clear the ones to keep.");
             empty: @tr("Every installed language is used.");
             action: @tr("Uninstall selected");
             kind: ButtonStyle.danger;

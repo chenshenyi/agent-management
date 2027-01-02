@@ -136,7 +136,7 @@ fn dropped(gui: &Gui, window: &AppWindow, offset: f32) {
     };
     let outcome = worktree::place(&gui.context.borrow(), &gui.snapshot.borrow(), &child, found.spot);
     if let Err(problem) = outcome {
-        return gui.say(&problem.to_string());
+        return gui.warn(problem);
     }
     if let Some(row) = rows.get(found.index).filter(|_| found.zone == Zone::Into) {
         // 掛進收合著的卡片時打開它，才看得到去了哪裡

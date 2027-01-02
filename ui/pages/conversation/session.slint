@@ -168,29 +168,29 @@ export component DetailPane inherits Rectangle {
         }
 
         if root.detail.planned && !root.sending: Notice {
-            text: @tr("The plan is ready and no file has been changed. Start it, or send a message saying what to change.");
+            text: @tr("The plan is ready. Carry it out, or say what to change.");
             action: @tr("Carry out the plan");
             clicked => { root.approve-plan(); }
         }
 
         if root.detail.in-terminal: Notice {
-            text: @tr("This conversation is open in a terminal. Close that window to go on here; a turn still in progress there is cut off.");
+            text: @tr("Open in a terminal. Going on here cuts off a turn in progress there.");
             action: @tr("End it and go on here");
             clicked => { root.take-over(); }
         }
 
         if root.detail.cut && !root.sending: Notice {
-            text: @tr("The agent was cut off before it finished. What it was still writing is not in the record.");
+            text: @tr("The agent was cut off before it finished.");
             action: @tr("Pick up where it left off");
             clicked => { root.carry-on(); }
         }
 
         if root.detail.queue-carried: Caption {
-            text: @tr("The terminal was given one of the queued messages. It leaves this list once it is in the conversation.");
+            text: @tr("The terminal is taking the first message.");
         }
 
         if root.detail.queue-held && !root.sending: Notice {
-            text: @tr("The queued messages are on hold because you took over in a terminal, or the terminal did not take the first one. Reorder, edit or remove them; nothing is sent until you confirm.");
+            text: @tr("The queue is on hold; nothing is sent until you confirm.");
             action: @tr("Send in this order");
             clicked => { root.release-queue(); }
         }
@@ -232,7 +232,7 @@ export component DetailPane inherits Rectangle {
                     framed: false;
                     min-height: 44px;
                     vertical-stretch: 1;
-                    placeholder: (root.detail.idle ? @tr("What the agent should do") : @tr("Reply or add instructions")) + (root.detail.running ? @tr(" (queued behind this round)") : @tr(" (runs in the background; Enter for a new line, Shift+Enter to send)"));
+                    placeholder: root.detail.idle ? @tr("What the agent should do") : @tr("Reply or add instructions");
                     enabled: root.open;
                     completing: Completion.items.length > 0;
                     changed-text => {

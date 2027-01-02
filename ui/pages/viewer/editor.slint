@@ -1,6 +1,5 @@
 import { Keys } from "../../keys.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
-import { Caption } from "../../controls/field.slint";
 import { CodeEditor, Editor, EditorLine, FindBar } from "code.slint";
 
 export { Editor, EditorLine }
@@ -41,10 +40,6 @@ export component EditorButtons inherits HorizontalLayout {
 export component EditorPage inherits VerticalLayout {
     spacing: 8px;
     vertical-stretch: 1;
-    if Editor.problem != "": Caption {
-        text: Editor.problem;
-        vertical-stretch: 0;
-    }
     if Editor.finding: FindBar {
         asked: Editor.asked;
         query <=> Editor.query;

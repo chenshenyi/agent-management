@@ -25,7 +25,7 @@ export component AsideDialog inherits Modal {
     heading: @tr("Side question");
 
     Caption {
-        text: @tr("Claude answers from what this conversation already knows, without tools. Nothing is added to the conversation, a run in progress goes on, and each question stands alone. It uses quota once.");
+        text: @tr("Not added to the conversation. Uses quota once.");
     }
     field := TextField {
         text <=> Aside.question;

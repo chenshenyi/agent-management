@@ -182,12 +182,6 @@ export component SheetPage inherits VerticalLayout {
     spacing: 8px;
     vertical-stretch: 1;
     Toolbar { }
-    if Sheet.problem != "": Text {
-        text: Sheet.problem;
-        color: Theme.danger;
-        font-size: Theme.font-small;
-        wrap: word-wrap;
-    }
     SheetGrid { }
     if Sheet.adding: NewRow { }
     if !Sheet.adding && Sheet.row != -1 && Sheet.column >= 0: CellEditor { }

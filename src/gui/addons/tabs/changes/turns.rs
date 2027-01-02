@@ -61,7 +61,7 @@ impl Turns {
         let found = restore::preview(&self.context, session, number)?;
         let deleted = found.files.iter().any(|(kind, _)| *kind == Kind::Deleted);
         let about = trf!(
-            "Put the files back to how they were before “{title}” was sent. The conversation, the branch and what is staged stay as they are, and a snapshot of the files as they are now is saved first.",
+            "Put the files back to how they were before “{title}” was sent? A snapshot of the files as they are now is saved first.",
             title = found.title
         );
         Ok(Some(Confirm {
@@ -143,16 +143,10 @@ impl Turns {
         let session = self.session(session).map_err(|problem| problem.to_string())?;
         let (confirm, reload) = self.act(&session, query).map_err(|problem| problem.to_string())?;
         let rows = self.rows(&directory, &session, shape).map_err(|problem| problem.to_string())?;
-        let lines = if rows.is_empty() {
-            vec![
-                tr("No snapshots yet (the folder has to be a git repo; one is saved when a message is sent).")
-                    .to_owned(),
-            ]
-        } else {
-            vec![tr("A snapshot from before each message, and the files changed after it.").to_owned()]
-        };
+        let lines =
+            if rows.is_empty() { vec![tr("No snapshots yet (needs a git repo).").to_owned()] } else { Vec::new() };
         let message = if reload { tr("The files are restored").to_owned() } else { String::new() };
-        Ok(Response { rows, lines, show, confirm, reload, message, ..Response::default() })
+        Ok(Response { rows, lines, show, confirm, reload, message, outcome: reload.into(), ..Response::default() })
     }
 }
 
@@ -213,10 +207,6 @@ mod tests {
             tab.answer(&query, FLAT).unwrap()
         };
 
-        assert_eq!(
-            ask(&mut plugin, None).lines,
-            ["A snapshot from before each message, and the files changed after it."]
-        );
         let listed = ask(&mut plugin, None);
         assert_eq!(listed.rows.len(), 1);
         assert_eq!(listed.rows[0].text, "第一則訊息");

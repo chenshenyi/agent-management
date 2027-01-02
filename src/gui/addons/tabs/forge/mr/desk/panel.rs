@@ -124,10 +124,8 @@ fn merging(panel: &Panel, now: &Merging) -> TabRow {
     };
     let problem = closed(now);
     let waits = match now.waits {
-        Waits::Set => tr("It already merges by itself once everything it waits for has passed"),
-        Waits::Nothing { unfinished: true } => {
-            tr("Some checks have not passed, but this repo does not require them, so there is nothing to wait for")
-        }
+        Waits::Set => tr("Merges by itself once everything it waits for has passed"),
+        Waits::Nothing { unfinished: true } => tr("Some checks have not passed, but they are not required"),
         Waits::Off => tr("This repo does not allow auto-merge"),
         Waits::Offered | Waits::Nothing { unfinished: false } => "",
     };
@@ -152,7 +150,7 @@ fn merging(panel: &Panel, now: &Merging) -> TabRow {
 
 /// `mine` 是自己開的 MR：網站不讓人核准自己的，只能留言
 fn reviewing(panel: &Panel, now: &Merging, mine: bool) -> TabRow {
-    let hint = tr("What you want to say (needed to comment or request changes)");
+    let hint = tr("What you want to say");
     let field = Field { multiline: true, ..Field::text(BODY, hint, &panel.body) };
     let verdict = |name: &str, title: &str| Action::new(format!("{ASK_VERDICT}{name}"), title);
     let open = now.state.is_open();
@@ -220,13 +218,11 @@ pub(super) fn later_question(panel: &Panel, now: &Merging) -> Question {
     let forge = panel.address.forge;
     let (waits, pushed) = match forge {
         Forge::GitHub => (
-            tr(
-                "GitHub merges it once the reviews and checks this repo requires have passed; it does not wait for other checks.",
-            ),
+            tr("GitHub merges it once the required reviews and checks have passed."),
             tr("Commits that people with write access push before that are merged too, without asking you again"),
         ),
         Forge::GitLab => (
-            tr("GitLab merges it once its pipeline and everything else this project requires have passed."),
+            tr("GitLab merges it once its pipeline and everything required have passed."),
             tr("It may merge at any time from now on; GitLab cancels it when new commits are pushed"),
         ),
     };

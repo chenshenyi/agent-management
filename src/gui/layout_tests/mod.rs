@@ -25,6 +25,7 @@ use pane::{change, tabs};
 use slint::platform::update_timers_and_animations;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
+use super::chrome::said::flatten;
 use super::menus::install;
 use super::ui::{
     AppWindow, Attach, Conversation, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption,
@@ -42,6 +43,7 @@ fn window() -> AppWindow {
     init_no_event_loop();
     let window = AppWindow::new().unwrap();
     install(&window);
+    flatten(&window);
     window.show().unwrap();
     window
 }

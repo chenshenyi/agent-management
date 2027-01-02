@@ -69,7 +69,7 @@ fn arrived(gui: &Gui, id: &str, found: Outcome<String>) {
         }
         // 對話框已經關掉的話，原因寫在主畫面下方
         Err(problem) if shown => window.global::<Dialogs<'_>>().set_message(problem.to_string().into()),
-        Err(problem) => gui.say(&problem.to_string()),
+        Err(problem) => gui.warn(problem),
     }
 }
 

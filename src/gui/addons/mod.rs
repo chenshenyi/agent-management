@@ -7,6 +7,7 @@ pub mod rows;
 pub mod tab;
 pub mod tabs;
 
+use super::chrome::said::Tone;
 use super::web;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,7 +30,7 @@ use super::{restart, settings};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool, Preview};
 use am_market::external::Extension;
-use am_plugin::{Method, Query, Response, Target};
+use am_plugin::{Method, Outcome, Query, Response, Target};
 
 /// 卡片上的一小段字與它的語意色
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -386,13 +387,13 @@ fn answered(gui: &Gui, name: String, method: Method, answer: Result<Response, St
         }
         (_, Ok(found)) => {
             if !found.message.is_empty() {
-                gui.say(&found.message);
+                gui.tell(if found.outcome == Outcome::Done { Tone::Done } else { Tone::Note }, &found.message);
             }
             // 做完動作馬上重問狀態
             gui.addons.asked.borrow_mut().remove(&(name, Method::Statusbar));
             poll(gui);
         }
-        (Method::Action, Err(problem)) => gui.say(&problem),
+        (Method::Action, Err(problem)) => gui.warn(problem),
         (_, Err(_)) => {}
     }
 }

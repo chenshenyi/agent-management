@@ -20,7 +20,7 @@ export component RemovalDialog inherits Modal {
         }
     }
     if Dialogs.removal-blocked: Caption {
-        text: @tr("There are uncommitted changes. Commit or clear them first; to throw them away, use worktree rm --apply --force on the command line.");
+        text: @tr("There are uncommitted changes. Commit or clear them first.");
         color: Theme.warning;
     }
     if Dialogs.message != "": Problem { }

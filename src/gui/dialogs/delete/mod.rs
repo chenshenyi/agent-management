@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use slint::ComponentHandle as _;
 
+use super::super::chrome::said::Tone;
 use super::super::ui::{DialogKind, Dialogs};
 use super::super::{Gui, inspector, terminal};
 use super::{Confirm, ask_confirm, close};
@@ -48,7 +49,7 @@ fn texts(what: &What, items: &[Item]) -> [String; 4] {
         (What::Records, [one]) => (
             tr("Remove session record"),
             trf!(
-                "Remove the record of “{title}”? The snapshots taken before each message are deleted too and cannot be recovered. The working directory and the Claude Code conversation stay; you can resume it later from past sessions.",
+                "Remove the record of “{title}”? Its snapshots are deleted too and cannot be recovered. The folder and the conversation stay.",
                 title = one.title
             ),
             tr("Remove"),
@@ -56,7 +57,7 @@ fn texts(what: &What, items: &[Item]) -> [String; 4] {
         _ => (
             tr("Delete conversations"),
             trf!(
-                "Move these {count} to the Trash? You can get them back from the Trash. They also disappear from Claude Code's own resume list.",
+                "Move these {count} to the Trash? They also disappear from Claude Code's own resume list.",
                 count = items.len()
             ),
             tr("Move to Trash"),
@@ -65,9 +66,7 @@ fn texts(what: &What, items: &[Item]) -> [String; 4] {
     if matches!(what, What::Conversations(_)) {
         body = format!("{body}\n\n{}", listed(items.iter().map(|one| trf!("“{title}”", title = one.title))));
         if items.iter().any(|one| one.managed) {
-            let note = tr(
-                "Those in the sidebar are removed from it too; the snapshots taken before each message are deleted and cannot be recovered.",
-            );
+            let note = tr("Those in the sidebar are removed from it too; their snapshots cannot be recovered.");
             body = format!("{body}\n\n{note}");
         }
     }
@@ -90,7 +89,7 @@ pub fn ask(gui: &Gui, what: What, ids: Vec<String>) {
             return;
         };
         if shown.global::<Dialogs<'_>>().get_kind() != DialogKind::None {
-            return done.say(tr("Close the open dialog first"));
+            return done.warn(tr("Close the open dialog first"));
         }
         let stoppable = items.iter().filter(|one| one.running.is_some()).map(|one| one.id.clone()).collect();
         let [heading, body, warning, label] = texts(&what, &items);
@@ -112,7 +111,7 @@ fn finished(gui: &Gui, mut plan: Plan, report: &Report) {
         terminal::remove(gui, id);
     }
     let summary = report.summary();
-    gui.say(&summary);
+    gui.tell(if report.problems.is_empty() { Tone::Done } else { Tone::Problem }, &summary);
     if report.removed.iter().any(|id| gui.selected.borrow().strip_prefix("session:") == Some(id.as_str())) {
         gui.select("");
     }

@@ -123,7 +123,7 @@ fn limited(replies: &[String]) -> Vec<String> {
     for reply in replies {
         if let Some((end, _)) = reply.char_indices().nth(REPLY_CHARS) {
             shown.push(reply.get(..end).unwrap_or_default().to_owned());
-            shown.push(tr("(too long, the rest is not shown; use the `turns` command to see everything)").to_owned());
+            shown.push(tr("(too long, the rest is not shown)").to_owned());
         } else {
             shown.push(reply.clone());
         }

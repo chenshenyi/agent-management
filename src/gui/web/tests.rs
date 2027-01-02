@@ -12,6 +12,7 @@ use crate::actions::plugins;
 use crate::actions::session;
 use crate::actions::web::pages;
 use crate::actions::worktree;
+use crate::gui::chrome::said;
 use crate::gui::flow_tests::Stage;
 use crate::gui::layout_tests::find::{center, click};
 use crate::gui::main::events::{self, session_key};
@@ -122,7 +123,7 @@ fn closing_a_page_selects_its_folder_and_leaves_the_others() {
     assert_eq!(*stage.gui.selected.borrow(), format!("dir:{}", shop.display()));
     assert_eq!(pages::list(&stage.gui.context.borrow()).unwrap(), []);
     act(&stage.gui, Web::Close { id: None });
-    assert_eq!(stage.window.get_message(), "No web page is open");
+    assert_eq!(said::text(&stage.window), "No web page is open");
 }
 
 #[test]

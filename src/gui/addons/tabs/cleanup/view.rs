@@ -43,7 +43,7 @@ fn notes(context: &Context, item: &Item, now: SystemTime) -> Vec<TabRow> {
     let warn = |text: String| TabRow { tone: "warning".to_owned(), ..TabRow::note(text) };
     let mut found = vec![TabRow::note(explain(item.origin))];
     if item.repository {
-        found.push(warn(tr("There is a git repo or worktree inside, so it cannot be cleaned here").to_owned()));
+        found.push(warn(tr("Not cleaned here: there is a git repo or worktree inside").to_owned()));
     }
     if item.shared > 0 {
         found.push(warn(trn!(
@@ -52,9 +52,9 @@ fn notes(context: &Context, item: &Item, now: SystemTime) -> Vec<TabRow> {
         )));
     }
     if item.recent(now) {
-        found.push(TabRow::note(tr("Changed in the last 7 days, so it was not selected for you")));
+        found.push(TabRow::note(tr("Not selected: changed in the last 7 days")));
     } else if item.in_use(now) {
-        found.push(TabRow::note(tr("Its project was worked on in the last 7 days, so it was not selected for you")));
+        found.push(TabRow::note(tr("Not selected: its project was worked on in the last 7 days")));
     }
     found.push(TabRow::note(format!("{} · {}", short(context, &item.path), used(item))));
     found.into_iter().map(|row| TabRow { depth: 2, ..row }).collect()

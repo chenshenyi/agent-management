@@ -67,7 +67,7 @@ fn change<T: Send + 'static>(
         move |done, outcome| {
             if !current(done, &file, &table) {
                 if let Err(problem) = outcome {
-                    done.say(&problem.to_string());
+                    done.warn(problem);
                 }
                 return;
             }

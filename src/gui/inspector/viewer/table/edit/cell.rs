@@ -138,7 +138,7 @@ pub(super) fn lost(text: &str, reason: &str) -> String {
 fn finish(done: &Gui, write: Write, outcome: Outcome<Option<u64>>) {
     if !current(done, &write.file, &write.table) {
         if let Err(problem) = outcome {
-            done.say(&lost(write.value.as_deref().unwrap_or("NULL"), &problem.to_string()));
+            done.warn(lost(write.value.as_deref().unwrap_or("NULL"), &problem.to_string()));
         }
         return;
     }

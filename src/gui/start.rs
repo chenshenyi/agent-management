@@ -7,6 +7,7 @@ use std::thread;
 
 use slint::{ComponentHandle as _, PlatformError};
 
+use super::chrome::said::{self, Tone};
 use super::main::conversation::reply;
 use super::main::monitors::attention;
 use super::main::{completion, external};
@@ -34,6 +35,7 @@ fn open() -> Result<AppWindow, PlatformError> {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     chrome::quit::bind(window, gui);
+    said::bind(window, gui);
     menus::bind(window, gui);
     keys::bind(window, gui);
     refer::bind(window, gui);
@@ -122,12 +124,12 @@ fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
     gui.seen.set(external::stamps(gui));
     gui.refresh();
     if let Some(problem) = problem {
-        gui.say(&trf!("{problem}\nUsing the default settings for now.", problem));
+        gui.warn(trf!("{problem}\nUsing the default settings for now.", problem));
     }
     match plugins::announce(&gui.context.borrow()) {
-        Ok(Some(text)) => gui.say(&text),
+        Ok(Some(text)) => gui.tell(Tone::Note, &text),
         Ok(None) => {}
-        Err(one) => gui.say(&one.to_string()),
+        Err(one) => gui.warn(one),
     }
     offer_bookmarks(window, gui);
     drop(thread::spawn(cache::tidy));
@@ -139,11 +141,11 @@ pub(super) fn offer_bookmarks(window: &AppWindow, gui: &Gui) {
     let offer = plugins::offer(&gui.context.borrow());
     match offer {
         Ok(Some(plugins::Offer::Install)) => settings::offer_bookmarks(gui, window),
-        Ok(Some(plugins::Offer::AddMarketplace)) => gui.say(tr(
+        Ok(Some(plugins::Offer::AddMarketplace)) => gui.tell(Tone::Note, tr(
             "Bookmarks is now an extension, and your bookmarks are kept. Add the am-plugins marketplace in Settings → Core extensions, then install Bookmarks.",
         )),
         Ok(None) => {}
-        Err(one) => gui.say(&one.to_string()),
+        Err(one) => gui.warn(one),
     }
 }
 

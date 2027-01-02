@@ -75,7 +75,7 @@ export component ModelChip inherits Rectangle {
         }
     }
     chip-touch := TouchArea {
-        property <string> hint: @tr("Model, effort, permission mode and output style of this session (from the next message)");
+        property <string> hint: @tr("Model, effort, permission mode and output style");
         clicked => {
             root.open-menu();
         }

@@ -20,7 +20,7 @@
 | 右側欄的「裝置」 | 每個 worktree 的模擬器：開機、安裝、截圖、叫出視窗 | [workspaces](workspaces.md#模擬器) |
 | 標題列的「新增網頁」、右側欄「書籤」 | 開一個網頁（列在左側欄）、每個資料夾的書籤、匯入 Safari 的 cookie | [web](open/web.md) |
 | 標題列的「新增終端機」、左側欄的終端機列 | 在 App 裡跑指令 | [terminal](open/terminal.md) |
-| 底部狀態列 | 左邊是額度，右邊是市集 extension 的（不休眠、CPU） | [usage](usage.md) |
+| 底部狀態列 | 左邊是額度，中間是剛才那件事的結果或失敗的原因，右邊是市集 extension 的（不休眠、CPU） | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、版本與檔案位置 | [settings](settings.md) |
 | 設定的 Claude Code | 版本與登入、Claude Code 的 plugin 與技能、MCP 伺服器 | [claude-code](claude-code.md) |
 | 設定的 Extensions | 核心 extension、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [extensions](extensions.md) |

@@ -51,7 +51,7 @@ export component MarketSection inherits VerticalLayout {
     property <string> moving;
     spacing: 8px;
     if Settings.market == "": Caption {
-        text: @tr("A marketplace is a git repo with extensions. Before installing, you see each extension's safety level: data only, sandboxed, or fully trusted. Only add ones you trust.");
+        text: @tr("Only add marketplaces you trust.");
     }
     if Settings.market == "": HorizontalLayout {
         spacing: 8px;

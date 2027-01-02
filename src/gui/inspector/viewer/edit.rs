@@ -102,7 +102,6 @@ pub fn opened(gui: &Gui) {
     let kept = file.and_then(|one| gui.inspector.borrow_mut().edits.kept.remove(&one));
     if let Some((draft, text)) = kept {
         put(gui, draft.clone(), draft.shown().into(), text);
-        with_editor(gui, |editor| editor.set_problem(tr("These changes are not saved yet").into()));
     }
 }
 
@@ -116,7 +115,7 @@ pub fn loaded(gui: &Gui, picture: Option<&Picture>, table: Option<&table::State>
 /// 開始改正在看的檔案；改不了的寫出原因
 pub fn start(gui: &Gui) {
     let Some(file) = viewed(gui).filter(|_| gui.enabled(PLUGIN)) else {
-        return gui.say(tr("Open a text file first"));
+        return gui.warn(tr("Open a text file first"));
     };
     // 正在寫的等寫完，不然讀到的可能是舊的
     if editing(gui, &file) || gui.inspector.borrow().edits.saving.contains_key(&file) {
@@ -135,7 +134,7 @@ pub fn start(gui: &Gui) {
             }
             match outcome {
                 Ok((draft, text)) => put(done, draft, text.as_str().into(), text.into()),
-                Err(problem) => done.say(&problem.to_string()),
+                Err(problem) => done.warn(problem),
             }
         },
     );
@@ -207,7 +206,7 @@ fn saved(gui: &Gui, path: &Path, outcome: Outcome<Draft>, text: &SharedString, s
                 }
             }
         }
-        (Err(problem), false) => gui.say(&problem.to_string()),
+        (Err(problem), false) => gui.warn(problem),
     }
     if viewed(gui).as_deref() == Some(path) {
         reload(gui);
@@ -235,7 +234,7 @@ pub fn act(gui: &Gui, action: EditAction, text: Option<&str>) {
     match action {
         EditAction::Find if log::shown(gui) => log::open(gui, text),
         EditAction::Find if gui.inspector.borrow().edits.current.is_none() => {
-            gui.say(tr("Start editing the file first"));
+            gui.warn(tr("Start editing the file first"));
         }
         EditAction::Find => find::open(gui, text),
         EditAction::Start => start(gui),

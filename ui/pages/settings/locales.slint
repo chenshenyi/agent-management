@@ -11,9 +11,6 @@ import { DisabledPlugins, Installable } from "offers.slint";
 
 export component LocalesSection inherits VerticalLayout {
     spacing: Theme.space-s;
-    Caption {
-        text: @tr("The language of the whole app, the command line included.");
-    }
     Card {
         VerticalLayout {
             for row[index] in Settings.locales: VerticalLayout {

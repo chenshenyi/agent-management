@@ -113,7 +113,6 @@ component AddServer inherits Card {
             text <=> ClaudeCode.new-secrets;
             placeholder: ClaudeCode.new-type == 2 ? @tr("Environment variables, one NAME=value per line (optional)") : @tr("Headers, one NAME=value per line (optional)");
         }
-        Caption { text: @tr("Claude Code keeps these in its own settings; this app does not show or store them."); }
         HorizontalLayout {
             alignment: start;
             spacing: 8px;
@@ -144,10 +143,7 @@ export component ClaudeSection inherits VerticalLayout {
         Caption {
             horizontal-stretch: 1;
             vertical-alignment: center;
-            text: root.plugins ? @tr("These belong to Claude Code, not to this app (its own are called extensions). Changes also apply to claude in a terminal.")
-                : root.servers ? @tr("Servers that Claude Code can use in every folder. Opening this page connects to each of them. “Disable” only affects agents started by this app, from their next start.")
-                : Settings.section == "claude-skills" ? @tr("Every skill takes some context in each turn, used or not. “Disable” only affects agents started by this app, from their next start. Skills of a plugin follow that plugin.")
-                : @tr("Nothing is looked up online or updated until you press a button.");
+            text: root.servers || Settings.section == "claude-skills" ? @tr("“Disable” only affects agents started here.") : "";
         }
         IconButton {
             y: (parent.height - self.height) / 2;

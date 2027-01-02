@@ -51,7 +51,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         };
         match outcome {
             Ok(()) => fill(&choosing, &shown),
-            Err(problem) => shown.global::<Settings<'_>>().set_message(problem.to_string().into()),
+            Err(problem) => choosing.warn(problem),
         }
     });
 }

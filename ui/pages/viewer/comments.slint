@@ -169,7 +169,7 @@ component Composer inherits Rectangle {
         }
         area := DraftArea {
             min-height: 60px;
-            placeholder: @tr("What should change here? (Shift+Enter saves; Shift+click another line number for a range)");
+            placeholder: @tr("What should change here?");
             text <=> Comments.draft;
             submitted => { Comments.save(Comments.draft); }
         }

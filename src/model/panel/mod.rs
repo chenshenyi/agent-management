@@ -208,6 +208,10 @@ pub enum Command {
     Rescan,
     /// 打開語法上色頁並掃描有哪些檔案類型
     ScanLanguages,
+    /// 狀態列的那句話：打開全文，或收掉
+    Notice {
+        open: bool,
+    },
     /// 關掉視窗再開一次
     Restart,
     /// 打開用量頁
@@ -279,6 +283,7 @@ impl Command {
             | Self::Diff { .. }
             | Self::Rescan
             | Self::Restart
+            | Self::Notice { .. }
             // 「改動」與「裝置」由兩個 plugin 交內容，視窗自己看
             | Self::Tab { tab: Tab::Snapshots | Tab::Devices }
             | Self::Filter { .. }

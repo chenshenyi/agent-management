@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use slint::ComponentHandle as _;
 
+use super::super::chrome::said;
 use super::super::ui::Usage;
 use super::super::{Gui, addons, dialogs, inspector, restart, settings, terminal, web};
 use super::conversation::{quote, tasks, turns};
@@ -59,7 +60,7 @@ pub fn follow_files(gui: &Gui) {
                     settings::follow(gui, &window);
                 }
             }
-            Err(problem) => gui.say(&problem.to_string()),
+            Err(problem) => gui.warn(problem),
         }
     }
 }
@@ -79,7 +80,7 @@ fn show_commit(gui: &Gui, directory: &Path, hash: String) {
 /// 命令列送來、還沒做的。送出之後 plugin 才被移除的不做：移除時的收尾已經做過，再打開就沒有人關
 fn waiting(gui: &Gui) -> Vec<Command> {
     let commands = gui.panel.take().unwrap_or_else(|problem| {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
         Vec::new()
     });
     if !commands.is_empty() {
@@ -145,6 +146,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Rescan => gui.rescan(),
             Command::Web(action) => web::act(gui, action),
             Command::Terminal(action) => terminal::act(gui, action),
+            Command::Notice { open } => said::act(gui, open),
             Command::Restart => restart::request(gui),
             Command::Compose { text } => quote::compose(gui, &text),
             Command::ExternalAction { name, press } => addons::act(gui, &name, &press),

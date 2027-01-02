@@ -49,7 +49,7 @@ fn missing(gui: &Gui, names: &[&str]) -> bool {
     let known = known(gui);
     let unknown = names.iter().find(|name| known.iter().all(|one| one.id != **name));
     if let Some(name) = unknown {
-        gui.say(&trf!("There is no “{name}” tab", name));
+        gui.warn(trf!("There is no “{name}” tab", name));
     }
     unknown.is_some()
 }

@@ -103,7 +103,7 @@ export component SettingsPage inherits Rectangle {
                 padding: 12px;
                 spacing: 6px;
                 Caption {
-                    text: @tr("The settings file in this folder was not written by this app (it may come from a clone or an agent), so it is not applied. It says:");
+                    text: @tr("The settings file in this folder was not written by this app, so it is not applied. It says:");
                     color: Theme.warning;
                 }
                 Body { text: Settings.untrusted; }
@@ -120,10 +120,6 @@ export component SettingsPage inherits Rectangle {
         if Settings.in-plugins && Settings.waiting != "": RestartCard { }
         if Settings.unknown != "": Caption {
             text: Settings.unknown;
-            color: Theme.warning;
-        }
-        if Settings.message != "": Caption {
-            text: Settings.message;
             color: Theme.warning;
         }
 
@@ -174,7 +170,7 @@ export component SettingsPage inherits Rectangle {
                         if Settings.worktrees.length == 0: HorizontalLayout {
                             padding: 16px;
                             Caption {
-                                text: Settings.folder == "" ? @tr("There are no worktrees yet. Select a repo on the left to see only its own.") : @tr("There are no worktrees here.");
+                                text: @tr("There are no worktrees here.");
                             }
                         }
                         for row[index] in Settings.worktrees: VerticalLayout {

@@ -80,7 +80,7 @@ fn save(gui: &Gui, window: &AppWindow, body: &str) {
             // 接下來要使用者核可：直接帶過去
             tab::jump(gui, "approval", String::new());
         }
-        Err(problem) => gui.say(&problem.to_string()),
+        Err(problem) => gui.warn(problem),
     }
 }
 
@@ -99,7 +99,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(gui, page, on_open_web, |target, _shown| {
         let url = viewing(&target).map_or_default(|one| one.comment.url);
         if let Err(problem) = inspect::open_url(&url) {
-            target.say(&problem.to_string());
+            target.warn(problem);
         }
     });
     let draft = window.global::<Draft<'_>>();

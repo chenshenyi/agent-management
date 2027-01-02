@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
+use super::super::chrome::said::{self, Tone};
 use super::super::dialogs::{Confirm, ask_confirm, open};
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, DialogKind, Dialogs, MarketRow, OfferGroup, OfferRow, PermissionRow, Settings};
@@ -90,10 +91,6 @@ fn uninstall(gui: &Gui, window: &AppWindow, names: Vec<String>) {
     });
 }
 
-fn say(window: &AppWindow, message: &str) {
-    window.global::<Settings<'_>>().set_message(message.into());
-}
-
 fn start(
     gui: &Gui,
     window: &AppWindow,
@@ -102,7 +99,7 @@ fn start(
 ) {
     if addons::run(gui, work) {
         window.global::<Settings<'_>>().set_market_busy(true);
-        say(window, doing);
+        said::put(window, "", Tone::Note, doing);
     }
 }
 
@@ -127,9 +124,7 @@ fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) -> bool {
             true
         }
         Err(problem) => {
-            // 從書籤的詢問過來時人不在設定頁
-            say(window, &problem.to_string());
-            gui.say(&problem.to_string());
+            gui.warn(problem);
             false
         }
     }
@@ -139,7 +134,7 @@ fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) -> bool {
 pub fn offer_bookmarks(gui: &Gui, window: &AppWindow) {
     let texts = [
         tr("Bookmarks is now an extension"),
-        tr("Your bookmarks are kept. Before anything is installed you see its source and choose its permissions."),
+        tr("Your bookmarks are kept. You see its source and permissions before it is installed."),
         "",
         tr("Continue…"),
     ];
@@ -155,7 +150,7 @@ pub fn offer_confirmed(gui: &Gui, window: &AppWindow) {
         market::refresh(context, market::OFFICIAL).map(|()| String::new()).map_err(|one| one.to_string())
     });
     if started {
-        gui.say(tr("Updating…"));
+        gui.tell(Tone::Note, tr("Updating…"));
     } else {
         show_offered(gui, window);
     }
@@ -167,7 +162,7 @@ pub fn show_offered(gui: &Gui, window: &AppWindow) {
         && !confirm_install(gui, window, &format!("bookmarks@{}", market::OFFICIAL))
         && let Err(problem) = market::offer_again(&gui.context.borrow())
     {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
 }
 
@@ -252,6 +247,7 @@ mod tests {
     use crate::actions::conversation::refer;
     use crate::actions::plugins::{self as market, Consent, Offer};
     use crate::gui::addons::tab::panes;
+    use crate::gui::chrome::said;
     use crate::gui::flow_tests::{Stage, git};
     use crate::gui::start::offer_bookmarks;
     use crate::gui::ui::{DialogKind, Dialogs};
@@ -305,7 +301,7 @@ mod tests {
             dialogs.get_permissions().iter().map(|one| (one.id.to_string(), one.granted)).collect();
         assert_eq!(permissions, [("open:url".to_owned(), false), ("clipboard".to_owned(), false)]);
         assert!(ElementHandle::find_by_accessible_label(&stage.window, "Install").next().is_some());
-        assert_eq!(stage.window.get_message(), "");
+        assert_eq!(said::text(&stage.window), "");
         assert_eq!(market::offer(&stage.gui.context.borrow()).unwrap(), None);
     }
 
@@ -313,7 +309,7 @@ mod tests {
     fn an_offer_that_cannot_be_shown_is_made_again() {
         let (stage, _) = updated(false);
         stage.window.global::<Dialogs<'_>>().invoke_confirm_action();
-        stage.wait("the reason", |stage| stage.window.get_message().contains("has no bookmarks"));
+        stage.wait("the reason", |stage| said::text(&stage.window).contains("has no bookmarks"));
         assert_eq!(market::offer(&stage.gui.context.borrow()).unwrap(), Some(Offer::Install));
     }
 

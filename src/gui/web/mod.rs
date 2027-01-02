@@ -144,7 +144,7 @@ fn record(gui: &Gui, id: &str, now: &Shown) {
         move |context| pages::record(context, &id, &wanted.0, &wanted.1),
         |done, outcome| match outcome {
             Ok(()) => done.refresh(),
-            Err(problem) => done.say(&problem.to_string()),
+            Err(problem) => done.warn(problem),
         },
     );
 }
@@ -242,7 +242,7 @@ fn open(gui: &Gui, directory: PathBuf, address: &str) {
     };
     match opened {
         Ok(page) => reveal(gui, &page.id),
-        Err(problem) => gui.say(&problem.to_string()),
+        Err(problem) => gui.warn(problem),
     }
 }
 
@@ -251,7 +251,7 @@ fn close(gui: &Gui, window: &AppWindow, id: Option<&str>) {
     let shown = window.global::<Page<'_>>().get_current();
     let id = id.unwrap_or(&shown);
     if id.is_empty() {
-        return gui.say(&web::nothing_open().to_string());
+        return gui.warn(web::nothing_open());
     }
     let closed = {
         let context = gui.context.borrow();
@@ -259,7 +259,7 @@ fn close(gui: &Gui, window: &AppWindow, id: Option<&str>) {
     };
     let page = match closed {
         Ok(page) => page,
-        Err(problem) => return gui.say(&problem.to_string()),
+        Err(problem) => return gui.warn(problem),
     };
     with_browser(gui, |browser| browser.close(&page.id));
     if shown == page.id.as_str() {
@@ -294,7 +294,7 @@ pub fn row_action(gui: &Gui, id: &str, name: &str) {
         }
     });
     if let Err(problem) = outcome {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
 }
 
@@ -309,19 +309,19 @@ pub fn act(gui: &Gui, action: Web) {
         return;
     };
     if !gui.enabled(PLUGIN) {
-        return gui.say(tr("The web page extension was removed"));
+        return gui.warn(tr("The web page extension was removed"));
     }
     let on_page = |work: fn(&Browser)| {
         let done = with_browser(gui, |browser| browser.is_open().then(|| work(browser)));
         if done.flatten().is_none() {
-            gui.say(&web::nothing_open().to_string());
+            gui.warn(web::nothing_open());
         }
     };
     match action {
         Web::Show { id } => show(gui, id),
         Web::Open { address, directory } => match web::address(&address) {
             Ok(address) => open(gui, directory, &address),
-            Err(problem) => gui.say(&problem.to_string()),
+            Err(problem) => gui.warn(problem),
         },
         Web::New { directory } => open(gui, directory, ""),
         Web::Back => on_page(Browser::back),
@@ -339,7 +339,7 @@ pub fn act(gui: &Gui, action: Web) {
                 address => web::address(&address).and_then(|address| inspect::open_url(&address)),
             };
             if let Err(problem) = opened {
-                gui.say(&problem.to_string());
+                gui.warn(problem);
             }
         }
         Web::Close { id } => close(gui, &window, id.as_deref()),
@@ -354,7 +354,7 @@ fn show(gui: &Gui, id: Option<String>) {
     let last = id.unwrap_or_else(|| gui.web.last.borrow().clone());
     match open.iter().find(|one| one.id == last).or_else(|| open.first()) {
         Some(page) => reveal(gui, &page.id),
-        None => gui.say(&web::nothing_open().to_string()),
+        None => gui.warn(web::nothing_open()),
     }
 }
 

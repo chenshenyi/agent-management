@@ -69,7 +69,7 @@ fn apply(gui: &Gui, number: usize) {
     let label = if staged { tr("Unstaging") } else { tr("Staging") };
     let work = move |_: &_| hunks::apply(&target, &path, staged, &[number], Some(&[seen]));
     gui.spawn(label, work, |done, outcome| {
-        done.say(&outcome.err().map_or_default(|problem| problem.to_string()));
+        done.conclude(outcome.map(|()| ""));
         // 套不上多半是檔案又改了：重讀讓使用者看到現在的樣子
         reload(done);
         refresh(done);

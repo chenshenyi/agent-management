@@ -217,8 +217,7 @@ pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
 /// 開關一項權限
 pub fn set_grant(gui: &Gui, window: &AppWindow, id: &str, permission: &str, on: bool) {
     let outcome = installer::set_grant(&gui.context.borrow(), id, permission, on);
-    let message = outcome.err().map_or_else(|| tr("Permission updated").to_owned(), |problem| problem.to_string());
-    window.global::<Settings<'_>>().set_message(message.into());
+    gui.conclude(outcome.map(|()| tr("Permission updated")));
     open(gui, window, id);
 }
 
@@ -240,8 +239,7 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
         (false, true) => tr("Installed"),
         (false, false) => tr("Removed"),
     };
-    let message = outcome.err().map_or_else(|| done.to_owned(), |problem| problem.to_string());
-    window.global::<Settings<'_>>().set_message(message.into());
+    gui.conclude(outcome.map(|()| done));
     // 移除了正打開的內建 plugin：它不在清單上了，回到清單
     let settings = window.global::<Settings<'_>>();
     let opened = settings.get_plugin().id;

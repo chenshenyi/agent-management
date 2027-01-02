@@ -42,7 +42,7 @@ pub fn ask_confirm(gui: &Gui, window: &AppWindow, texts: [&str; 4], then: Confir
 /// 目前選到的 session 開改名對話框
 pub fn open_rename_session(gui: &Gui, window: &AppWindow) {
     let Some(found) = selected_session(gui) else {
-        return gui.say(tr("Select a session first"));
+        return gui.warn(tr("Select a session first"));
     };
     ask_name(gui, window, tr("Rename session"), &found.title, Prompt::RenameSession(found.id));
 }

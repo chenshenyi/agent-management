@@ -38,16 +38,14 @@ fn add(gui: &Gui, window: &AppWindow, folder: &Path, rule: &str) {
     let page = window.global::<Allowed<'_>>();
     match outcome {
         Ok(()) => page.set_typed(SharedString::new()),
-        Err(problem) => page.set_problem(problem.to_string().into()),
+        Err(problem) => gui.warn(problem),
     }
 }
 
 fn remove(gui: &Gui, window: &AppWindow, folder: &str, rule: &str) {
     let outcome: Outcome = allowed::remove(&gui.context.borrow(), Path::new(folder), rule);
     fill(gui, window);
-    if let Err(problem) = outcome {
-        window.global::<Allowed<'_>>().set_problem(problem.to_string().into());
-    }
+    gui.conclude(outcome.map(|()| ""));
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {

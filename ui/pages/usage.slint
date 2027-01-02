@@ -305,7 +305,7 @@ export component UsagePage inherits Rectangle {
                     name-width: root.narrow ? 130px : 180px;
                 }
                 if Usage.days.length > 0: Text {
-                    text: @tr("Bars show input + cache write + output tokens from the conversations on this computer only; quota percentages are for the whole account.");
+                    text: @tr("Tokens: this computer only. Quota: the whole account.");
                     color: Theme.tertiary;
                     font-size: Theme.font-small;
                     wrap: word-wrap;

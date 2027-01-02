@@ -107,6 +107,23 @@ pub struct Target {
     pub branch: String,
 }
 
+/// `message` 說的是什麼
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outcome {
+    /// 失敗的原因或要注意的：留到下一句
+    #[default]
+    Warning,
+    /// 做完了：過幾秒自己收掉
+    Done,
+}
+
+impl From<bool> for Outcome {
+    fn from(done: bool) -> Self {
+        if done { Self::Done } else { Self::Warning }
+    }
+}
+
 /// plugin 的回答（外部 plugin 是 stdout 一個 JSON）；每種請求用得到的欄位不同
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
@@ -117,6 +134,8 @@ pub struct Response {
     pub lines: Vec<String>,
     pub actions: Vec<Action>,
     pub message: String,
+    /// `message` 是失敗的原因還是做完了
+    pub outcome: Outcome,
     pub chips: Vec<Chip>,
     /// 分頁：輸入框的提示字（沒有是不顯示輸入框）與各列
     pub placeholder: String,

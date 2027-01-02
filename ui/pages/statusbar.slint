@@ -1,10 +1,13 @@
-// 視窗底部的狀態列：左邊是額度（點一下打開用量頁），右邊是各個 plugin 的格子
+// 視窗底部的狀態列：左邊是額度（點一下打開用量頁），中間是剛才那件事的結果或失敗的原因，右邊是各個 plugin 的格子
 
 import { Theme } from "../theme.slint";
 import { Features } from "features.slint";
-import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, Spinner } from "../controls/button.slint";
 import { PopupCard } from "../controls/popup/popup-card.slint";
+import { ScrollView } from "../controls/scroll/view.slint";
 import { Usage } from "usage.slint";
+import { Editor } from "viewer/code.slint";
+import { Sheet } from "viewer/table/state.slint";
 
 // plugin 的狀態列格子
 export struct Extra {
@@ -26,6 +29,81 @@ export global System {
     in property <[ExtraAction]> extra-actions;
     callback open-extra(string);
     callback extra-action(string);
+}
+
+// 操作的結果與失敗的原因：只在狀態列佔一行，點開才看全文。由 src/gui/chrome/said.rs 填
+export global Said {
+    in property <string> text;
+    // 是失敗的原因：換色
+    in property <bool> problem;
+    // 過幾秒自己收掉；打開來看就不收
+    in-out property <bool> fades;
+    // 誰說的：那一處沒事了只收掉自己說的
+    in property <string> from;
+    // 命令列要打開全文（每次加一）
+    in property <int> opens;
+    // 換行接成一行
+    pure callback flat(string) -> string;
+    callback clear();
+    callback copy(string);
+}
+
+// 中間那一段：一行，放不下的省略後面，點一下看全文
+component SaidLine inherits Rectangle {
+    in property <string> text;
+    in property <bool> problem;
+    in property <string> working;
+    callback open();
+    callback dismiss();
+    horizontal-stretch: 1;
+    min-width: 96px;
+    preferred-width: 0px;
+    HorizontalLayout {
+        spacing: 6px;
+        if root.working != "": Spinner {
+            size: 12px;
+            tint: Theme.secondary;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.working == "": Icon {
+            icon: root.problem ? @image-url("../icons/warning.svg") : @image-url("../icons/info.svg");
+            tint: root.problem ? Theme.warning : Theme.secondary;
+            size: 13px;
+            y: (parent.height - self.height) / 2;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: button;
+            accessible-enabled: root.working == "";
+            accessible-label: root.working != "" ? root.working : root.text;
+            accessible-action-default => { root.open(); }
+            line := Text {
+                width: min(parent.width, self.preferred-width);
+                height: parent.height;
+                x: 0px;
+                text: root.working != "" ? root.working : Said.flat(root.text);
+                color: root.working != "" ? Theme.secondary : root.problem ? Theme.warning : Theme.text;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            TouchArea {
+                width: line.width;
+                x: 0px;
+                enabled: root.working == "";
+                mouse-cursor: pointer;
+                clicked => { root.open(); }
+            }
+        }
+        if root.working == "": IconButton {
+            width: Theme.control-compact;
+            height: Theme.control-compact;
+            icon: @image-url("../icons/close.svg");
+            label: @tr("Dismiss");
+            y: (parent.height - self.height) / 2;
+            clicked => { root.dismiss(); }
+        }
+    }
 }
 
 // 狀態列上可以點的一小格
@@ -54,6 +132,48 @@ component Item inherits Rectangle {
 
 export component StatusBar inherits Rectangle {
     callback open();
+    // 正在做的事；做完才輪到它的結果
+    in property <string> working;
+    // 檔案畫面開著：它存不進去的原因也說在這裡
+    in property <bool> viewing;
+    private property <string> unsaved: !root.viewing ? "" : Editor.problem != "" ? Editor.problem : Sheet.problem;
+    private property <string> said: Said.text != "" ? Said.text : root.unsaved;
+    private property <bool> trouble: Said.text != "" ? Said.problem : true;
+    private property <bool> speaking: root.working != "" || root.said != "";
+    property <int> opens: Said.opens;
+    changed opens => { root.show-said(); }
+    // 這句話說了幾秒；換一句就重算
+    private property <int> age;
+    changed said => {
+        root.age = 0;
+        if (root.said == "") {
+            said-popup.close();
+        }
+    }
+    function show-said() {
+        if (root.said != "") {
+            Said.fades = false;
+            said-popup.show();
+        }
+    }
+    function dismiss() {
+        if (Said.text != "") {
+            Said.clear();
+        } else {
+            Editor.problem = "";
+            Sheet.problem = "";
+        }
+    }
+    Timer {
+        interval: 1s;
+        running: Said.fades && Said.text != "";
+        triggered => {
+            root.age += 1;
+            if (root.age >= 8) {
+                Said.clear();
+            }
+        }
+    }
     height: 26px;
     background: Theme.statusbar;
     Rectangle {
@@ -65,9 +185,8 @@ export component StatusBar inherits Rectangle {
         padding-left: 12px;
         padding-right: 8px;
         spacing: 8px;
-        quota := Rectangle {
-            visible: Features.usage;
-            horizontal-stretch: 1;
+        if Features.usage: Rectangle {
+            horizontal-stretch: root.speaking ? 0 : 1;
             accessible-role: button;
             accessible-label: @tr("Usage");
             accessible-action-default => { root.open(); }
@@ -115,12 +234,64 @@ export component StatusBar inherits Rectangle {
                 clicked => { root.open(); }
             }
         }
+        if root.speaking: SaidLine {
+            text: root.said;
+            problem: root.trouble;
+            working: root.working;
+            open => { root.show-said(); }
+            dismiss => { root.dismiss(); }
+        }
+        if !root.speaking && !Features.usage: Rectangle { horizontal-stretch: 1; }
         for extra in System.extras: Item {
             text: extra.text;
             active: extra.active;
             clicked => {
                 System.open-extra(extra.id);
                 extra-popup.show();
+            }
+        }
+    }
+    said-popup := PopupWindow {
+        property <length> room: 320px;
+        x: (root.width - self.width) / 2;
+        y: -self.height - 4px;
+        width: min(520px, root.width - 16px);
+        // 4px 是捲動區上下各留的 2px
+        height: min(self.room, whole.preferred-height + 4px + 2 * Theme.space-m + Theme.space-s + Theme.control-compact);
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        PopupCard {
+            VerticalLayout {
+                padding: Theme.space-m;
+                spacing: Theme.space-s;
+                scroll := ScrollView {
+                    min-height: 20px;
+                    whole := Text {
+                        x: 0px;
+                        y: 0px;
+                        width: scroll.visible-width;
+                        text: root.said;
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: Theme.space-s;
+                    ActionButton {
+                        text: @tr("Copy");
+                        compact: true;
+                        clicked => { Said.copy(root.said); }
+                    }
+                    ActionButton {
+                        text: @tr("Dismiss");
+                        compact: true;
+                        clicked => {
+                            said-popup.close();
+                            root.dismiss();
+                        }
+                    }
+                }
             }
         }
     }

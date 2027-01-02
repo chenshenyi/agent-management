@@ -148,7 +148,7 @@ pub(super) fn arrange(gui: &Gui) {
 pub fn set_front(gui: &Gui, name: &str, front: bool) {
     let offer = gui.addons.tab.offers.borrow().iter().find(|one| one.has(name)).cloned();
     let Some(offer) = offer else {
-        return gui.say(&trf!("There is no “{name}” tab", name));
+        return gui.warn(trf!("There is no “{name}” tab", name));
     };
     {
         let mut choices = gui.addons.tab.choices.borrow_mut();

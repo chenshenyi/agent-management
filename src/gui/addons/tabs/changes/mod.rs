@@ -105,10 +105,7 @@ impl Plugin for Changes {
                 self.requests.answer(&target, (key, one), &query, (switched.map(|(verb, _)| verb), shape))
             }
             None if turns => self.turns.answer(&query, shape)?,
-            None => Response {
-                lines: vec![tr("Select a session to see its snapshots, or open an MR from the MR tab.").to_owned()],
-                ..Response::default()
-            },
+            None => Response { lines: vec![tr("Select a session, or open an MR.").to_owned()], ..Response::default() },
         };
         if opened.len() + usize::from(turns) > 1 {
             let shown = current.map_or("", |(key, _)| key.as_str());

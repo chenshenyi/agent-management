@@ -13,6 +13,7 @@ use slint::{ComponentHandle as _, PlatformError, Timer};
 use super::ui::{AppWindow, Chrome};
 
 pub mod quit;
+pub mod said;
 
 use std::time::Duration;
 

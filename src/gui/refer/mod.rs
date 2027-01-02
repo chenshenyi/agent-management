@@ -93,7 +93,7 @@ pub fn add(gui: &Gui, source: &str, label: &str) {
         return;
     };
     let Some(target) = target(gui) else {
-        return gui.say(tr("Select a session or a folder first"));
+        return gui.warn(tr("Select a session or a folder first"));
     };
     events::show_main(gui);
     let directory = match target {
@@ -125,7 +125,7 @@ pub fn add(gui: &Gui, source: &str, label: &str) {
             Ok(found) => quote::fill(done, &reference, found),
             Err(problem) => {
                 quote::take_down(done, &reference);
-                done.say(&problem.to_string());
+                done.warn(problem);
             }
         },
     );

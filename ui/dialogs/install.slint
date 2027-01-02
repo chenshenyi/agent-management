@@ -25,7 +25,7 @@ export component InstallDialog inherits Modal {
         }
     }
     if Dialogs.permissions.length > 0: Caption {
-        text: @tr("Check the permissions to give. Anything left unchecked is not given (the extension may not work without it). You can change this later on its page.");
+        text: @tr("Permissions to give (you can change them later):");
         color: Theme.warning;
     }
     for permission[index] in Dialogs.permissions: Check {

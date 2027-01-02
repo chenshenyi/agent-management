@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle as _, Model as _, Timer};
 
+use super::super::chrome::said::{self, Tone};
 use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::ui::{AppWindow, Dialogs, Inspector};
 use super::super::{Gui, inspector, refer};
@@ -382,6 +383,7 @@ pub fn answered(gui: &Gui, asked: &Asked, answer: Result<Response, String>) {
     let changed = asked.acted || answer.as_ref().is_ok_and(|found| found.reload);
     if asked.token == Some(live.token.get()) {
         live.note.borrow_mut().take(asked.kind, !gui.addons.is_builtin(name), &answer);
+        speak(gui, name, &live, asked.kind, answer.as_ref().is_ok_and(blank));
         apply(gui, name, &live, answer.map(|found| if dragged { Response { split: 0, ..found } } else { found }));
     }
     if changed {
@@ -414,12 +416,39 @@ fn ask(gui: &Gui, window: &AppWindow, name: &str, found: &mut Response) {
     }
 }
 
+/// 分頁裡什麼都不會有
+const fn blank(found: &Response) -> bool {
+    found.rows.is_empty()
+        && found.lower.is_empty()
+        && found.lines.is_empty()
+        && found.fields.is_empty()
+        && found.below.is_empty()
+}
+
+/// 動作的結果說在狀態列，重讀沒讀到的原因寫在分頁裡。重讀時還是同一句就不再說，收掉的才不會又跑出來
+fn speak(gui: &Gui, name: &str, live: &Live, kind: Kind, empty: bool) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    let note = live.note.borrow();
+    panes::edit(&window.global::<Inspector<'_>>(), name, |pane| pane.note = note.inside(empty).into());
+    let (tone, said) = if empty { (Tone::Note, "") } else { note.said() };
+    let before = live.told.replace(said.to_owned());
+    if kind == Kind::Reread && before == said {
+        return;
+    }
+    if said.is_empty() {
+        said::clear_from(&window, name);
+    } else {
+        said::put(&window, name, tone, said);
+    }
+}
+
 fn apply(gui: &Gui, name: &str, live: &Rc<Live>, answer: Result<Response, String>) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
     let page = window.global::<Inspector<'_>>();
-    panes::edit(&page, name, |pane| pane.note = live.note.borrow().shown().into());
     let Ok(mut found) = answer else {
         return;
     };

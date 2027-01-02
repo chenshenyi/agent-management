@@ -14,7 +14,7 @@ use super::live::Live;
 use super::{act, busy, heard, pump, row_action, warning, write_titles};
 use crate::actions::web::terminals;
 use crate::actions::{plugins, session, worktree};
-use crate::gui::chrome::quit;
+use crate::gui::chrome::{quit, said};
 use crate::gui::flow_tests::Stage;
 use crate::gui::layout_tests::find::{center, click};
 use crate::gui::main::events::{self, session_key};
@@ -148,7 +148,7 @@ fn closing_asks_only_while_a_program_is_running() {
     assert_eq!((terminals::list(&stage.gui.context.borrow()).unwrap(), busy(&stage.gui)), (vec![], 0));
     assert!(quit::allowed(&stage.gui));
     act(&stage.gui, Request::Close { id: None });
-    assert_eq!(stage.window.get_message(), "No terminal is open");
+    assert_eq!(said::text(&stage.window), "No terminal is open");
 }
 
 #[test]

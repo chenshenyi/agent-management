@@ -30,9 +30,7 @@ pub fn ask(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
-    let body = tr(
-        "The window closes and opens again. Agents in the background keep running; text you have typed but not sent is lost.",
-    );
+    let body = tr("Agents in the background keep running; text you have not sent is lost.");
     let warning = terminal::warning(gui);
     ask_confirm(gui, &window, [tr("Restart"), body, &warning, tr("Restart")], Confirm::Restart);
 }
@@ -45,7 +43,7 @@ pub fn request(gui: &Gui) {
 /// 關掉視窗；關好之後 [`spawn`] 再開
 pub fn start(gui: &Gui) {
     if gui.working.get() || gui.addons.working.get() {
-        return gui.say(tr("The previous action is still running; wait for it to finish"));
+        return gui.warn(tr("The previous action is still running; wait for it to finish"));
     }
     gui.restart.set(true);
     if slint::quit_event_loop().is_err() {

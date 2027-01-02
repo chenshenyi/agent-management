@@ -56,8 +56,7 @@ pub fn reveal(gui: &Gui, key: &str) {
 
 /// 顯示動作的結果（失敗原因），回傳成功時的值
 pub fn report<T>(gui: &Gui, outcome: Outcome<T>) -> Option<T> {
-    let message = outcome.as_ref().err().map_or_else(String::new, ToString::to_string);
-    gui.say(&message);
+    gui.conclude(outcome.as_ref().map(|_| ""));
     gui.refresh();
     outcome.ok()
 }
@@ -124,7 +123,7 @@ fn remove_root(gui: &Gui) {
 pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let path = match selected_directory(gui) {
         Ok(path) => path,
-        Err(problem) => return gui.say(&problem.to_string()),
+        Err(problem) => return gui.warn(problem),
     };
     let (title, prompt) = (title.to_owned(), prompt.to_owned());
     let parent = gui.selected.borrow().clone();
@@ -168,7 +167,7 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
 
 pub fn announce(gui: &Gui, launch: Launch) {
     if launch == Launch::Untrusted {
-        gui.say(tr("This folder is not trusted in Claude Code yet, so it opens in a terminal. Once you trust it, sessions run in the background."));
+        gui.warn(tr("This folder is not trusted yet, so it opens in a terminal."));
     }
 }
 
@@ -226,7 +225,7 @@ fn choose(gui: &Gui, change: Change<'_>) {
     };
     let outcome = modes::set(&gui.context.borrow(), &found, change);
     if let Err(problem) = &outcome {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
     gui.refresh();
 }

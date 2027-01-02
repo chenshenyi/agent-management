@@ -113,12 +113,12 @@ pub(super) fn fit(gui: &Gui, feature: &str) -> Fit {
     match feature {
         // 改動是照 git 的快照比出來的，或是打開著的 MR
         "snapshots" if (selected_session(gui).is_none() || !gui.enabled("snapshots")) && !reviewing(gui) => {
-            Fit::No(tr("Select a session to see what each turn changed, or open an MR from the MR tab").to_owned())
+            Fit::No(tr("Select a session, or open an MR.").to_owned())
         }
         "devices" => match platforms(gui) {
             None => Fit::Waiting,
             Some(found) if found.iter().any(|one| gui.enabled(one.plugin())) => Fit::Yes,
-            Some(_) => Fit::No(tr("This needs an iOS or Android project and its simulator tools").to_owned()),
+            Some(_) => Fit::No(tr("Needs an iOS or Android project and its simulator tools").to_owned()),
         },
         _ => Fit::Yes,
     }
@@ -246,7 +246,7 @@ fn off_site(gui: &Gui) -> String {
 /// 帶使用者去看一個功能：打開它的分頁，收合著的話展開。沒有啟用的說一聲，畫面不動
 pub fn choose(gui: &Gui, name: &str) {
     if known(gui).iter().all(|one| one.id != name) {
-        return gui.say(&trf!("There is no “{name}” tab", name));
+        return gui.warn(trf!("There is no “{name}” tab", name));
     }
     super::select(gui, name);
     let mut folded = false;

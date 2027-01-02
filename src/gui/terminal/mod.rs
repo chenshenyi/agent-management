@@ -200,7 +200,7 @@ fn heard(gui: &Gui, id: &str, message: Message) {
         }
         Message::Link(address) => {
             if let Err(problem) = web::address(&address).and_then(|one| inspect::open_url(&one)) {
-                gui.say(&problem.to_string());
+                gui.warn(problem);
             }
         }
         Message::Copy(text) => inspector::copy_text(gui, &text),
@@ -230,7 +230,7 @@ fn write_titles(gui: &Gui) {
                 show_title(done);
                 done.refresh();
             }
-            Err(problem) => done.say(&problem.to_string()),
+            Err(problem) => done.warn(problem),
         },
     );
 }
@@ -251,7 +251,7 @@ fn revive(gui: &Gui, window: &AppWindow, id: &str, directory: &Path) -> Rc<Live>
     }
     // 新的 shell 沒有在跑之前的程式，名稱從頭來
     if let Err(problem) = terminals::rename(&gui.context.borrow(), id, "") {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
     keep(gui, id, Live::new(directory.to_path_buf(), console(gui, window, id)))
 }
@@ -324,7 +324,7 @@ fn create(gui: &Gui, directory: PathBuf) {
     };
     match made {
         Ok(one) => reveal(gui, &one.id),
-        Err(problem) => gui.say(&problem.to_string()),
+        Err(problem) => gui.warn(problem),
     }
 }
 
@@ -343,7 +343,7 @@ fn run(gui: &Gui, window: &AppWindow, directory: &Path, script: PathBuf, session
             keep(gui, &one.id, live);
             reveal(gui, &one.id);
         }
-        Err(problem) => gui.say(&problem.to_string()),
+        Err(problem) => gui.warn(problem),
     }
 }
 
@@ -353,7 +353,7 @@ fn show(gui: &Gui, id: Option<String>) {
     let last = id.unwrap_or_else(|| gui.terminal.last.borrow().clone());
     match open.iter().find(|one| one.id == last).or_else(|| open.first()) {
         Some(one) => reveal(gui, &one.id),
-        None => gui.say(tr("No terminal is open")),
+        None => gui.warn(tr("No terminal is open")),
     }
 }
 
@@ -361,13 +361,13 @@ fn show(gui: &Gui, id: Option<String>) {
 fn close(gui: &Gui, window: &AppWindow, id: Option<String>) {
     let id = id.unwrap_or_else(|| window.global::<Page<'_>>().get_current().into());
     if id.is_empty() {
-        return gui.say(tr("No terminal is open"));
+        return gui.warn(tr("No terminal is open"));
     }
     if !find(gui, &id).is_some_and(|live| live.busy()) {
         return remove(gui, &id);
     }
     if window.global::<Dialogs<'_>>().get_kind() != DialogKind::None {
-        return gui.say(tr("Close the open dialog first"));
+        return gui.warn(tr("Close the open dialog first"));
     }
     let name = terminals::get(&gui.context.borrow(), &id).map_or_default(|one| one.label());
     let body = trf!("A program is still running in “{name}”. Closing the terminal stops it.", name);
@@ -385,7 +385,7 @@ pub fn remove(gui: &Gui, id: &str) {
     drop(taken);
     let one = match closed {
         Ok(one) => one,
-        Err(problem) => return gui.say(&problem.to_string()),
+        Err(problem) => return gui.warn(problem),
     };
     let shown = gui.window.upgrade().is_some_and(|window| window.global::<Page<'_>>().get_current() == one.id.as_str());
     if shown {
@@ -412,7 +412,7 @@ fn external(gui: &Gui, id: &str) {
     let context = gui.context.borrow().clone();
     let opened = terminals::get(&context, id).and_then(|one| open::shell(&context, &one.directory));
     if let Err(problem) = opened {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
 }
 
@@ -431,7 +431,7 @@ pub fn act(gui: &Gui, action: Request) {
         return;
     };
     if !gui.enabled(PLUGIN) {
-        return gui.say(tr("The terminal extension was removed"));
+        return gui.warn(tr("The terminal extension was removed"));
     }
     match action {
         Request::Show { id } => show(gui, id),
@@ -443,7 +443,7 @@ pub fn act(gui: &Gui, action: Request) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     if let Err(problem) = terminals::forget_sessions(&gui.context.borrow()) {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
     let page = window.global::<Page<'_>>();
     let moving = Rc::clone(gui);

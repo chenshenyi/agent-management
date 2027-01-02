@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle as _, Model as _};
 
+use super::super::super::chrome::said;
 use super::super::super::flow_tests::Stage;
 use super::super::super::layout_tests::find::{labelled, press};
 use super::super::super::ui::{DialogKind, Dialogs, PastList};
@@ -97,7 +98,7 @@ fn more_can_be_listed_and_several_deleted_together() {
     stage.window.global::<Dialogs<'_>>().invoke_confirm_action();
     rows(&stage, 19);
     stage.wait("the dialog to close", |stage| kind(stage) == DialogKind::None);
-    assert_eq!(stage.window.get_message(), "Deleted 6");
+    assert_eq!(said::text(&stage.window), "Deleted 6");
     assert_eq!(list.get_count(), 0);
 }
 

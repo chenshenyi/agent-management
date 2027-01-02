@@ -24,9 +24,6 @@ component Swatches inherits HorizontalLayout {
 
 export component ThemesSection inherits VerticalLayout {
     spacing: Theme.space-s;
-    Caption {
-        text: @tr("A theme changes every color, syntax highlighting included. Dark and light follow the system.");
-    }
     Card {
         VerticalLayout {
             for row[index] in Settings.themes: VerticalLayout {

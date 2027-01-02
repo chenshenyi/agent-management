@@ -41,7 +41,7 @@ import { TrustDialog } from "dialogs/conversation/trust.slint";
 import { Goals } from "pages/conversation/goal.slint";
 import { ContextRow, ContextUsage } from "pages/conversation/context.slint";
 import { BackgroundTasks, TaskRow } from "pages/conversation/tasks.slint";
-import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
+import { Extra, ExtraAction, Said, StatusBar, System } from "pages/statusbar.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { TitleHint } from "pages/titlebar/hint.slint";
 import { Attach, QuoteTag } from "controls/attach.slint";
@@ -68,7 +68,7 @@ import { NoteRow, Thread } from "pages/viewer/thread.slint";
 import { PageBody, PageText } from "pages/viewer/page/state.slint";
 import { Sheet, SheetCell, SheetColumn, SheetField, SheetRow } from "pages/viewer/table/state.slint";
 
-export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, WebExtra, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Keys, Inputs, InputOption, Month, Day, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Pane, PaneDrag, DropPart, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, PageBody, PageText, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, RefEntry, FilterOption, Filters, Hunks, TitleHint, ReferDrag, CommitTrace }
+export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, WebExtra, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, Said, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Keys, Inputs, InputOption, Month, Day, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Pane, PaneDrag, DropPart, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, PageBody, PageText, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, RefEntry, FilterOption, Filters, Hunks, TitleHint, ReferDrag, CommitTrace }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -83,7 +83,6 @@ export component AppWindow inherits Window {
     in property <Place> place;
     in property <[string]> parent-labels;
     in-out property <int> parent-index;
-    in property <string> message;
     in property <string> busy;
     // 正在送出訊息的 session id；送出的狀態畫在按鈕上，不另外寫字
     in property <string> sending;
@@ -392,21 +391,11 @@ export component AppWindow inherits Window {
                     alignment: center;
                     spacing: 12px;
                     Text {
-                        text: @tr("Add a folder, then select a repo, folder or session on the left.");
+                        text: @tr("Add or select a folder on the left.");
                         horizontal-alignment: center;
                         color: Theme.secondary;
                     }
                 }
-            }
-
-            if root.busy != "" && root.sending == "" && !(root.page == 0 && root.detail.id != ""): Text {
-                text: root.busy;
-                color: Theme.secondary;
-            }
-            if root.message != "": Text {
-                text: root.message;
-                color: Theme.warning;
-                wrap: word-wrap;
             }
         }
 
@@ -436,6 +425,9 @@ export component AppWindow inherits Window {
         }
     }
     StatusBar {
+        // 送出的狀態畫在按鈕上
+        working: root.sending == "" ? root.busy : "";
+        viewing: root.page == 2;
         open => {
             root.page = 3;
             Usage.reload();

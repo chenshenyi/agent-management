@@ -79,9 +79,7 @@ pub(super) fn rows(search: &Search) -> Vec<TabRow> {
 pub(super) fn lines(search: &Search) -> Vec<String> {
     let status = lock(&search.run.status).clone();
     let literal = !search.options.regex && template::has_reference(&search.options.replacement);
-    let hint = literal.then(|| {
-        tr("$1 and $0 in the replacement are written as they are; turn on Regex to insert the matched text").to_owned()
-    });
+    let hint = literal.then(|| tr("$1 is written as it is; turn on Regex to insert the match").to_owned());
     Some(status).filter(|text| !text.is_empty()).into_iter().chain(hint).collect()
 }
 

@@ -66,30 +66,22 @@ impl Form {
         };
         let (heading, submit, fields) = match self {
             Self::Edit { title, body, inward, .. } => (
-                if *inward {
-                    tr("Edit the text; it stays on the list until you decide.")
-                } else {
-                    tr("Edit the text before approving; after saving, it is still sent only when you press Approve.")
-                }
-                .to_owned(),
+                if *inward { "" } else { tr("It is still sent only when you press Approve.") }.to_owned(),
                 tr("Save"),
                 vec![field("title", tr("Title"), title, false), field("body", tr("Content"), body, true)],
             ),
             Self::Reject { title, reason, proposed, .. } => (
                 if *proposed {
-                    trf!(
-                        "Send back “{title}”. If you give a reason, it goes to the session that proposed this, which then revises it; leave it empty to just drop the item.",
-                        title
-                    )
+                    trf!("Send back “{title}”. A reason goes to the session that proposed it.", title)
                 } else {
-                    trf!("Send back “{title}”. No session proposed it, so a reason is only kept on the card.", title)
+                    trf!("Send back “{title}”. A reason is only kept on the card.", title)
                 },
                 tr("Send back"),
                 vec![field("reason", tr("Reason"), reason, true).optional()],
             ),
             Self::Queue { directory, title, body, how } => (
                 trf!(
-                    "Queue a test on a real device for {folder}. Nothing is installed for you; try it yourself, then mark it passed or send it back.",
+                    "Test {folder} on a real device. Nothing is installed for you.",
                     folder = directory.file_name().unwrap_or(directory.as_os_str()).to_string_lossy()
                 ),
                 tr("Add to the list"),
@@ -101,7 +93,7 @@ impl Form {
             ),
         };
         Response {
-            lines: vec![heading],
+            lines: Some(heading).filter(|text| !text.is_empty()).into_iter().collect(),
             fields,
             commands: vec![Action::new("submit-form", submit), Action::new("cancel", tr("Cancel"))],
             message,

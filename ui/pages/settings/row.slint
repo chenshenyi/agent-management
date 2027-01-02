@@ -131,7 +131,7 @@ export component SettingLine inherits Rectangle {
             text: root.setting.label;
             font-weight: 500;
         }
-        if !root.long || root.expanded: Caption {
+        if root.setting.help != "" && (!root.long || root.expanded): Caption {
             text: root.setting.help;
         }
         if root.long && !root.expanded: Text {

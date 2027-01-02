@@ -60,7 +60,7 @@ impl Memory {
             Some("generate") => {
                 out.confirm = Some(Confirm {
                     title: tr("Write CLAUDE.md").to_owned(),
-                    text: tr("A new session reads the whole folder and writes a CLAUDE.md with what an agent has to know about it. This uses quota once.").to_owned(),
+                    text: tr("A new session reads the folder and writes a CLAUDE.md. Uses quota once.").to_owned(),
                     label: tr("Start").to_owned(),
                     action: "confirm-generate".to_owned(),
                     ..Confirm::default()
@@ -73,6 +73,7 @@ impl Memory {
                 } else {
                     trf!("Started the session “{title}”", title = made.title)
                 };
+                out.outcome = true.into();
             }
             Some("remove") => {
                 let one = get()?;
@@ -149,8 +150,7 @@ impl Memory {
             groups.filter_map(|group| Some(self.section(group.first()?.kind, group))).flatten().collect();
         let mut shown = Response::default();
         if memory::missing(&notes) {
-            let missing =
-                tr("This folder has no CLAUDE.md of its own. Let an agent write one, or start with an empty file.");
+            let missing = tr("This folder has no CLAUDE.md of its own.");
             let actions = [("generate", tr("Have an agent write it…")), ("new", tr("Empty file"))];
             if rows.is_empty() {
                 shown.lines = vec![missing.to_owned()];

@@ -21,9 +21,6 @@ export global Branching {
 export component BranchDialog inherits Modal {
     heading: @tr("Branch the conversation");
 
-    Caption {
-        text: @tr("The whole conversation is copied into a new session, up to its latest message; the original stays as it is. This does not use quota.");
-    }
     TextField {
         text <=> Branching.title;
         placeholder: @tr("Title (optional)");
@@ -48,9 +45,9 @@ export component BranchDialog inherits Modal {
         toggled(on) => { Branching.carry = on; }
     }
     if Branching.repository: Caption {
-        text: !Branching.worktree ? @tr("Both sessions work in the same folder, so they can change the same files.")
-            : Branching.carry && Branching.changed > 0 ? @tr("It starts from the latest commit of this branch with a copy of the uncommitted changes, including new and staged files but not ignored ones. This folder stays as it is.")
-            : @tr("It starts from the latest commit of this branch; uncommitted changes stay where they are.");
+        text: !Branching.worktree ? @tr("Both sessions can change the same files.")
+            : Branching.carry && Branching.changed > 0 ? @tr("Starts from the latest commit, with a copy of the uncommitted changes (not ignored files).")
+            : @tr("Starts from the latest commit; uncommitted changes stay here.");
     }
     if Dialogs.message != "": Problem { }
     HorizontalLayout {

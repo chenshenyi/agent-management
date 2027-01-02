@@ -12,7 +12,7 @@ use super::{close, open};
 /// 在目前選到的資料夾開對話框
 pub fn open_new(gui: &Gui, window: &AppWindow) {
     if let Err(problem) = selected_directory(gui) {
-        return gui.say(&problem.to_string());
+        return gui.warn(problem);
     }
     let dialogs = window.global::<Dialogs<'_>>();
     dialogs.set_session_title(SharedString::new());

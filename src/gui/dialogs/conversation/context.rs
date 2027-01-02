@@ -36,7 +36,7 @@ pub fn show(gui: &Gui) {
         return;
     };
     let Some(used) = current(&gui.context.borrow(), &session.id) else {
-        return gui.say(tr("This session has no conversation yet"));
+        return gui.warn(tr("This session has no conversation yet"));
     };
     let usage = window.global::<ContextUsage<'_>>();
     usage.set_total(used.label().into());

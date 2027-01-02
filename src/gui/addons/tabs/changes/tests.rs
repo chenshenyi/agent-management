@@ -173,7 +173,7 @@ fn files_are_ticked_and_a_review_is_put_in_approvals() {
 
     ask("close", "", "");
     let closed = ask("", "", "");
-    assert!(closed.rows.is_empty() && closed.lines[0].contains("MR tab"));
+    assert!(closed.rows.is_empty() && closed.lines[0].contains("open an MR"));
 }
 
 #[test]

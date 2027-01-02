@@ -7,6 +7,7 @@ use slint::{ComponentHandle as _, Model as _};
 
 use super::super::super::{follow_selection, reload_view, show_file, show_source};
 use super::{follow, request};
+use crate::gui::chrome::said;
 use crate::gui::dialogs::Confirm;
 use crate::gui::flow_tests::Stage;
 use crate::gui::main::features;
@@ -237,7 +238,7 @@ fn a_database_is_looked_through_and_edited() {
     page.invoke_pick_table(1);
     stage.wait("the other table", |stage| sheet(stage).get_table_index() == 1);
     stage.wait("why it was not saved", |stage| {
-        format!("{}{}", stage.window.get_message(), sheet(stage).get_problem()).contains("UNIQUE")
+        format!("{}{}", said::text(&stage.window), sheet(stage).get_problem()).contains("UNIQUE")
     });
     assert_eq!((page.get_row(), page.get_can_undo()), (-1, false));
     assert_eq!(ask("SELECT group_concat(id) FROM items"), "1,2\n");

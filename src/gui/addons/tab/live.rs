@@ -22,6 +22,8 @@ pub(super) struct Live {
     pub token: Cell<u64>,
     /// 使用者要看的那句話
     pub note: RefCell<Note>,
+    /// 其中已經說在狀態列的
+    pub told: RefCell<String>,
     /// 上一個請求什麼時候開始、花了多久：定時重讀太慢時拉長間隔
     pub started: Cell<Option<Instant>>,
     pub spent: Cell<Duration>,
@@ -48,6 +50,7 @@ impl Live {
         self.typing.stop();
         self.again.stop();
         self.note.take();
+        self.told.take();
         self.filled.set(false);
     }
 }

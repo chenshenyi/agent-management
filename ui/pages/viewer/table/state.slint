@@ -49,7 +49,7 @@ export global Sheet {
     in property <bool> can-next;
     in property <bool> editable;
     in property <bool> can-undo;
-    in property <string> problem;
+    in-out property <string> problem;
 
     // 選到的格子；列 -1 是沒有，-2 是標題列
     in property <int> row: -1;

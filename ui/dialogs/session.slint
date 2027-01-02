@@ -1,7 +1,7 @@
 import { Dialogs } from "state.slint";
 import { CancelButton } from "common/parts.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
-import { Caption, TextArea, TextField } from "../controls/field.slint";
+import { TextArea, TextField } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
 import { Attach, AttachBar } from "../controls/attach.slint";
 
@@ -16,15 +16,12 @@ export component SessionDialog inherits Modal {
     TextArea {
         height: 140px;
         text <=> Dialogs.session-prompt;
-        placeholder: @tr("What the agent should do (Enter for a new line, Shift+Enter to start)");
+        placeholder: @tr("What the agent should do");
         submitted => {
             Dialogs.start-session(false);
         }
     }
     if Attach.names.length > 0 || Attach.quotes.length > 0: AttachBar { quoting: true; }
-    Caption {
-        text: @tr("The task runs headless in the background. You can also create the session now and give it a task later. If Claude Code does not trust the folder yet, you are asked first.");
-    }
     HorizontalLayout {
         spacing: 8px;
         IconButton {

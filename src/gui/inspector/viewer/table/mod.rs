@@ -215,7 +215,7 @@ pub fn request(gui: &Gui, table: Option<String>, view: View) {
         (state.viewing.clone(), state.view.loaded, state.view.table.is_some())
     };
     let Some(source @ Source::File(_)) = viewing.filter(|_| tabled || !loaded) else {
-        return gui.say(tr("Open a CSV file or a database first"));
+        return gui.warn(tr("Open a CSV file or a database first"));
     };
     with_sheet(gui, |sheet| sheet.set_find(view.find.as_str().into()));
     if table.is_some() {

@@ -16,7 +16,7 @@ pub const STATUS: &str = "worktree-status";
 
 fn report(gui: &Gui, outcome: Outcome) {
     if let Err(problem) = outcome {
-        gui.say(&problem.to_string());
+        gui.warn(problem);
     }
     gui.refresh();
 }
@@ -35,7 +35,7 @@ pub fn seen(gui: &Gui, key: &str) {
 fn ask_status(gui: &Gui, window: &AppWindow, path: &Path) {
     let known = marks::statuses(&gui.context.borrow(), path);
     if known.is_empty() {
-        return gui.say(tr("List the statuses in the setting worktree.statuses first"));
+        return gui.warn(tr("List the statuses in the setting worktree.statuses first"));
     }
     let choice = |id: &str, text: &str| Choice { id: id.to_owned(), text: text.to_owned(), ..Choice::default() };
     let none = choice("", tr("No status"));

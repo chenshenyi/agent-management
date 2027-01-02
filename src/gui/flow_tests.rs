@@ -111,23 +111,6 @@ pub fn git(folder: &Path, arguments: &[&str]) {
 }
 
 #[test]
-fn why_an_action_failed_stays_until_the_next_action() {
-    let stage = Stage::new();
-    stage.open(&stage.repository("shop"), "git");
-    // 沒有訊息、也沒有暫存任何東西
-    addons::tab::refresh(&stage.gui, "git", None, Some("commit".to_owned()));
-    stage.settled();
-    let reason = stage.pane("git").note;
-    assert!(!reason.is_empty());
-    addons::tab::reread(&stage.gui);
-    stage.settled();
-    assert_eq!(stage.pane("git").note, reason, "a timed reread is not an answer to the user");
-    addons::tab::refresh(&stage.gui, "git", None, Some("tree".to_owned()));
-    stage.settled();
-    assert_eq!(stage.pane("git").note, "");
-}
-
-#[test]
 fn an_open_file_is_reread_in_place_when_it_changes() {
     let stage = Stage::new();
     let folder = stage.repository("shop");

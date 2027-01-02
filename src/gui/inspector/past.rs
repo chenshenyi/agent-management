@@ -145,7 +145,7 @@ fn resume(gui: &Gui, id: &str) {
     let id = id.to_owned();
     let work = move |context: &Context| -> Outcome<Session> { past::adopt(context, &target.directory, &id, None) };
     gui.spawn(tr("Resuming…"), work, |done, outcome| {
-        let adopted = outcome.map_err(|problem| done.say(&problem.to_string())).ok();
+        let adopted = outcome.map_err(|problem| done.warn(problem)).ok();
         if let Some(session) = adopted {
             done.select(&Item::Session { id: session.id, state: State::Idle }.key());
             done.rescan();

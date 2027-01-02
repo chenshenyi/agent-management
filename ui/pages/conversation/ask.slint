@@ -26,7 +26,7 @@ export component AskCard inherits Card {
         padding: 12px;
         spacing: 8px;
         Caption {
-            text: @tr("claude wants to do this and needs your permission:");
+            text: @tr("Needs your permission:");
             color: Theme.warning;
         }
         ScrollView {
@@ -39,7 +39,7 @@ export component AskCard inherits Card {
             }
         }
         if root.always: Caption {
-            text: @tr("From now on nothing in this folder asks again for what matches this rule. * stands for anything. You can remove it in Settings, under “Allowed actions”.");
+            text: @tr("Nothing in this folder asks again for what matches. * stands for anything.");
         }
         if root.always: TextField {
             text <=> root.rule;

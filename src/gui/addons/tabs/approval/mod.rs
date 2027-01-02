@@ -370,13 +370,10 @@ impl Approvals {
         }
         let all = approval::list(&self.context, Some(directory))?;
         let shown: Vec<&Item> = all.iter().filter(|one| self.filter.accepts(one)).collect();
-        let empty = match (all.is_empty(), shown.is_empty(), self.filter.view == View::Handled) {
-            (true, ..) => tr(
-                "Nothing is waiting for you. When an agent wants to push, open an MR, ask a question or have you test something, it is listed here.",
-            ),
-            (false, true, false) => tr("No matching items are waiting for your approval."),
-            (false, true, true) => tr("No matching items."),
-            (false, false, _) => "",
+        let empty = match (all.is_empty(), shown.is_empty()) {
+            (true, _) => tr("Nothing is waiting for you."),
+            (false, true) => tr("No matching items."),
+            (false, false) => "",
         };
         let clearable = self.filter.view == View::Handled && all.iter().any(|one| one.state.handled());
         let (opening, failed) = {
@@ -420,9 +417,11 @@ impl Plugin for Approvals {
         let directory = directory(query)?;
         // 存的是正規化過的路徑，要跟它比
         let directory = directory.canonicalize().unwrap_or(directory);
-        let (message, confirm) = self.act(&directory, query).unwrap_or_else(|problem| (problem.to_string(), None));
+        let acted = self.act(&directory, query);
+        let finished = acted.as_ref().ok().map(|(message, _)| message.clone());
+        let (message, confirm) = acted.unwrap_or_else(|problem| (problem.to_string(), None));
         let shown = self.show(&directory, query.session.as_deref(), message).map_err(|problem| problem.to_string())?;
-        Ok(Response { confirm, ..shown })
+        Ok(Response { outcome: (finished.as_ref() == Some(&shown.message)).into(), confirm, ..shown })
     }
 }
 

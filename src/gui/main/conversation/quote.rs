@@ -125,7 +125,7 @@ pub fn compose(gui: &Gui, text: &str) {
         return;
     };
     if selected_session(gui).is_none() {
-        return gui.say(tr("Select a session first; there is no input box to put it in"));
+        return gui.warn(tr("Select a session first"));
     }
     if quote::label(text).is_none() {
         window.invoke_compose(text.into());

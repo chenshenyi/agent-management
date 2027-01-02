@@ -183,11 +183,11 @@ fn captured_text_shows_in_the_preview_only_with_regex() {
     ask(&mut plugin, &directory, Some("submit:query"), None, Some(r"get_(\w+)"));
     settle(&mut plugin, &directory);
     let plain = ask(&mut plugin, &directory, None, None, None);
-    assert!(plain.lines.iter().any(|line| line.contains("as they are")), "{:?}", plain.lines);
+    assert!(plain.lines.iter().any(|line| line.contains("as it is")), "{:?}", plain.lines);
     ask(&mut plugin, &directory, Some("regex"), None, None);
     settle(&mut plugin, &directory);
     let found = ask(&mut plugin, &directory, None, None, None);
-    assert!(!found.lines.iter().any(|line| line.contains("as they are")), "{:?}", found.lines);
+    assert!(!found.lines.iter().any(|line| line.contains("as it is")), "{:?}", found.lines);
     let added: Vec<_> = found.rows.iter().flat_map(|row| &row.segments).filter(|one| one.style == "added").collect();
     assert_eq!(added.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["load_user"]);
     assert!(found.fields.iter().any(|field| field.placeholder.contains("$1")));

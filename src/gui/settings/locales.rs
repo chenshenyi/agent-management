@@ -11,7 +11,7 @@ use super::super::ui::{AppWindow, LocaleRow, Settings, TranslationRow};
 use crate::actions::plugins::{self as installer, ENGLISH, Kind};
 use crate::actions::{Context, locale};
 use am_core::locale::{code, tr};
-use am_core::problem::{Outcome, Problem};
+use am_core::problem::Outcome;
 use am_core::trf;
 
 /// 語系代號給人看的名稱；裝了那個語系才知道，否則是代號
@@ -67,11 +67,10 @@ pub fn fill_plugin(gui: &Gui, window: &AppWindow, id: &str) {
 }
 
 /// 換 App 的語系；`write` 套到整個視窗
-fn choose(gui: &Gui, window: &AppWindow, name: &str) {
+fn choose(gui: &Gui, name: &str) {
     let change = locale::change_to(&gui.context.borrow(), name);
     let outcome = change.and_then(|found| super::write(gui, &[found]));
-    let message = outcome.err().map_or_default(|problem| problem.to_string());
-    window.global::<Settings<'_>>().set_message(message.into());
+    gui.conclude(outcome.map(|()| ""));
 }
 
 /// 替打開的 plugin 選語言；`index` 是下拉選單的位置
@@ -105,13 +104,12 @@ fn translations(gui: &Gui, window: &AppWindow, work: impl FnOnce(&Context) -> Ou
 fn finish(gui: &Gui, window: &AppWindow, outcome: Outcome, done: &str) {
     super::plugins::fill(gui, window);
     fill(gui, window);
-    let message = outcome.err().map_or_else(|| done.to_owned(), |problem: Problem| problem.to_string());
-    window.global::<Settings<'_>>().set_message(message.into());
+    gui.conclude(outcome.map(|()| done));
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let settings = window.global::<Settings<'_>>();
-    on!(gui, settings, on_use_locale, |target, shown, name| choose(&target, &shown, &name));
+    on!(gui, settings, on_use_locale, |target, _shown, name| choose(&target, &name));
     on!(gui, settings, on_use_plugin_language, |target, shown, index| choose_for_plugin(&target, &shown, index));
     on!(gui, settings, on_download_translations, |target, shown| {
         translations(&target, &shown, |context| {

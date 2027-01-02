@@ -281,10 +281,7 @@ fn shown_session(
     let log = match state {
         State::Failed => context.store.log_tail(&session.id),
         State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
-            trf!(
-                "Usage limit reached; it continues by itself after {until}. Press Stop if you do not want to wait.",
-                until = clock::clock(until)
-            )
+            trf!("Usage limit reached; it continues by itself after {until}.", until = clock::clock(until))
         }),
         State::NeedsApproval => context.store.approval_notice(&session.id),
         State::Asking

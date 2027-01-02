@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
+use super::super::chrome::said::Tone;
 use super::super::main::view::{list, short, text, update_rows};
 use super::super::ui::{AppWindow, Scan, ScanFile, ScanRow, Settings};
 use super::super::{Gui, addons};
@@ -130,13 +131,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     page.set_unsupported(list(unsupported.collect()));
     page.set_more(i32::try_from(report.unsupported.len().saturating_sub(SHOWN)).unwrap_or(i32::MAX));
     let sources = report.sources.values();
-    let sources = sources.map(|one| {
-        trf!(
-            "From {url}, commit {commit}. Only copies definition files; runs no code.",
-            url = one.url,
-            commit = one.commit
-        )
-    });
+    let sources =
+        sources.map(|one| trf!("From {url}, commit {commit}. Runs no code.", url = one.url, commit = one.commit));
     page.set_source(sources.collect::<Vec<_>>().join("\n").into());
     page.set_disabled(report.disabled.join(tr(", ")).into());
     page.set_warning(scan::warning(report).unwrap_or_default().into());
@@ -198,7 +194,7 @@ fn change(gui: &Gui, window: &AppWindow, missing: bool) {
     if begun {
         let settings = window.global::<Settings<'_>>();
         settings.set_market_busy(true);
-        settings.set_message(if missing { tr("Installing…") } else { tr("Uninstalling…") }.into());
+        gui.tell(Tone::Note, if missing { tr("Installing…") } else { tr("Uninstalling…") });
     }
 }
 
@@ -228,11 +224,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     let revealing = Rc::clone(gui);
     page.on_reveal(move |path| {
-        if let Some(shown) = revealing.window.upgrade() {
-            let problem = inspect::reveal(Path::new(path.as_str())).err();
-            let message = problem.map_or_default(|one| one.to_string());
-            shown.global::<Settings<'_>>().set_message(message.into());
-        }
+        revealing.conclude(inspect::reveal(Path::new(path.as_str())).map(|()| ""));
     });
     on!(gui, page, on_start, |target, shown| start(&target, &shown));
     on!(gui, page, on_install, |target, shown| change(&target, &shown, true));

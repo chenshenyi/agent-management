@@ -66,13 +66,13 @@ fn tick(gui: &Gui) {
         match outcome {
             Ok(snapshot) => {
                 if !snapshot.errors.is_empty() {
-                    gui.say(&snapshot.errors.join("\n"));
+                    gui.warn(snapshot.errors.join("\n"));
                 }
                 gui.snapshot.replace(Arc::new(snapshot));
                 gui.fill_form();
                 gui.refresh();
             }
-            Err(problem) => gui.say(&problem.to_string()),
+            Err(problem) => gui.warn(problem),
         }
     }
     gui.ticks.set(gui.ticks.get().wrapping_add(1));

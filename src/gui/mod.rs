@@ -40,6 +40,7 @@ mod web;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
+use std::fmt::Display;
 use std::mem;
 use std::path::PathBuf;
 use std::rc::Weak as RcWeak;
@@ -52,11 +53,12 @@ use slint::{ComponentHandle as _, SharedString, Timer, Weak};
 
 use crate::actions::filter::Search;
 use crate::actions::{Context, plugins, worktree};
-use crate::model::panel::{Display, Panel};
+use crate::model::panel::{Display as Shown, Panel};
 use crate::model::workspace::tree::{Line, Snapshot};
 use am_core::locale::tr;
 use am_core::lock::Held;
 use am_core::problem::Outcome;
+use chrome::said::{self, Tone};
 use main::cards::{self, Chips};
 use main::conversation::{quote, reply, tasks, turns};
 use main::monitors::{approval, attention, usage};
@@ -179,9 +181,27 @@ impl Gui {
         quote::show(self);
     }
 
-    fn say(&self, message: &str) {
+    /// 在狀態列說一句話
+    fn tell(&self, tone: Tone, text: &str) {
         if let Some(window) = self.window.upgrade() {
-            window.set_message(message.into());
+            said::put(&window, "", tone, text);
+        }
+    }
+
+    /// 做完了，過幾秒自己收掉；沒有字是收掉上一句
+    fn say(&self, message: &str) {
+        self.tell(Tone::Done, message);
+    }
+
+    /// 沒做成的原因，留到下一句
+    fn warn(&self, problem: impl Display) {
+        self.tell(Tone::Problem, &problem.to_string());
+    }
+
+    /// 做完說結果，失敗說原因
+    fn conclude(&self, outcome: Result<impl AsRef<str>, impl Display>) {
+        if let Some(window) = self.window.upgrade() {
+            said::outcome(&window, outcome);
         }
     }
 
@@ -234,7 +254,7 @@ impl Gui {
                 }
                 if let Some(window) = self.window.upgrade() {
                     let inspector = window.global::<Inspector<'_>>();
-                    let display = Display {
+                    let display = Shown {
                         branch: inspector.get_show_branch(),
                         agent: inspector.get_show_agent(),
                         mr: inspector.get_show_mr() && plugins::HOSTS.iter().any(|one| self.enabled(one)),
@@ -258,7 +278,7 @@ impl Gui {
                 }
             }
             Ok(_) => self.refresh(),
-            Err(problem) => self.say(&problem.to_string()),
+            Err(problem) => self.warn(problem),
         }
     }
 
@@ -294,7 +314,7 @@ impl Gui {
         };
         match pages::directory::place(&window, self) {
             Ok(parents) => drop(self.parents.replace(parents)),
-            Err(problem) => window.set_message(problem.to_string().into()),
+            Err(problem) => self.warn(problem),
         }
         pages::directory::load_upstream(self, &window);
         keys::refresh(self);
@@ -318,7 +338,7 @@ impl Gui {
             key.clone_into(&mut self.talked.borrow_mut());
         }
         if let Some(window) = self.window.upgrade() {
-            window.set_message(SharedString::new());
+            said::clear(&window);
             if !self.attachments.borrow().is_empty() || !self.quotes.borrow().is_empty() {
                 self.clear_attachments();
             }
@@ -387,7 +407,7 @@ impl Gui {
         then: impl FnOnce(&Self, T) + Send + 'static,
     ) -> bool {
         if self.working.get() {
-            self.say(tr("The previous action is still running; wait for it to finish"));
+            self.warn(tr("The previous action is still running; wait for it to finish"));
             return false;
         }
         self.set_busy(label);

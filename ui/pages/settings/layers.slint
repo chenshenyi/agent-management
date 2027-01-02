@@ -75,5 +75,5 @@ export component LayersTable inherits Card {
 }
 
 export component LayersNote inherits Caption {
-    text: Settings.folder == "" ? @tr("Only the global settings are shown. Select a folder or repo on the left to see the values from each of its parent folders here.") : @tr("From left to right: global, then each parent folder, ending with {}. Bold on a background is set at that layer; gray is inherited.", Settings.folder-label);
+    text: Settings.folder == "" ? @tr("Select a folder on the left to compare its parent folders.") : @tr("Bold is set at that layer; gray is inherited.");
 }

@@ -54,6 +54,11 @@ pub enum Ui {
         #[arg(long)]
         off: bool,
     },
+    /// Show the whole message of the status bar (`--clear` dismisses it)
+    Notice {
+        #[arg(long)]
+        clear: bool,
+    },
     /// Close the window and open it again (for extensions that need a restart); unsent text is lost
     Restart,
     /// Open the usage page
@@ -338,6 +343,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::ScanLanguages => Command::ScanLanguages,
         Ui::Rescan => Command::Rescan,
         Ui::Pick { off } => Command::Pick { on: !off },
+        Ui::Notice { clear } => Command::Notice { open: !clear },
         Ui::Restart => Command::Restart,
         Ui::Usage => Command::Usage,
         Ui::Waiting => Command::Waiting,

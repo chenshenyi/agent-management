@@ -103,11 +103,7 @@ export component PluginsSection inherits VerticalLayout {
             y: (parent.height - self.height) / 2;
             clicked => { Scan.start(); }
         }
-        Caption {
-            text: @tr("Finds which languages your folders use: what to install, and what you no longer need.");
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
+        Rectangle { horizontal-stretch: 1; }
     }
     if Settings.plugin.id == "": Subheading {
         text: Settings.section == "highlight" ? @tr("Installed languages") : Settings.section == "hosting" ? @tr("Where to look up MRs and issues") : @tr("Installed");
@@ -217,7 +213,7 @@ export component PluginsSection inherits VerticalLayout {
         color: Theme.accent;
     }
     if Settings.plugin.id != "": Caption {
-        text: Settings.plugin.external ? @tr("{} on disk (installed from a marketplace)", Settings.plugin.size) : @tr("{} of source (built into the app, so it has no size of its own on disk)", Settings.plugin.size);
+        text: Settings.plugin.external ? @tr("{} on disk", Settings.plugin.size) : @tr("Built in, {} of source", Settings.plugin.size);
     }
     if Settings.plugin.id != "" && Settings.plugin.removable: HorizontalLayout {
         spacing: 8px;
@@ -229,11 +225,7 @@ export component PluginsSection inherits VerticalLayout {
                 Settings.set-plugin-enabled(Settings.plugin.id, !Settings.plugin.enabled);
             }
         }
-        Caption {
-            text: Settings.plugin.enabled && !Settings.plugin.external ? @tr("Removing it takes it off the list and stops its screens and background work; install it again from “Available” when you need it.") : Settings.plugin.enabled ? @tr("Disabling it stops its screens and background work; you can turn it back on at any time.") : @tr("Disabled: its screens and background work do not run.");
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
+        Rectangle { horizontal-stretch: 1; }
         if Settings.plugin.external: MoreButton {
             choices: [{ id: "reinstall", title: @tr("Reinstall") }, { id: "uninstall", title: @tr("Uninstall") }];
             enabled: !Settings.market-busy;
@@ -261,7 +253,7 @@ export component PluginsSection inherits VerticalLayout {
                 font-weight: 500;
             }
             if Settings.grants.length == 0: Caption {
-                text: @tr("It asks for no permissions: it can only read and write its own folder.");
+                text: @tr("None: it can only read and write its own folder.");
             }
             for grant in Settings.grants: Check {
                 text: grant.label;
@@ -274,7 +266,7 @@ export component PluginsSection inherits VerticalLayout {
     }
     if Settings.plugin.id != "" && Settings.plugin.external: PluginLanguages { }
     if Settings.plugin.id != "" && !Settings.plugin.removable: Caption {
-        text: @tr("This is a basic feature and cannot be removed.");
+        text: @tr("Cannot be removed.");
     }
     if Settings.plugin.id != "" && Settings.plugin.has-settings: SettingCard {
         plugin: Settings.plugin.id;

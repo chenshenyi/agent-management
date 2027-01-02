@@ -19,7 +19,7 @@ export global Editor {
     in-out property <string> text;
     // 檔案裡的內容；跟 `text` 不同就是還沒存
     in property <string> original;
-    in property <string> problem;
+    in-out property <string> problem;
     // 每放進一個檔案加一
     in-out property <int> opened;
     // 畫面上看到的每一行（含輸入法組字中的字），跟 `text` 一起變
