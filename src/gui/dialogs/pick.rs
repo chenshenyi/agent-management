@@ -41,23 +41,25 @@ fn active(gui: &Gui) -> bool {
     gui.window.upgrade().is_some_and(|window| window.global::<Pick<'_>>().get_active())
 }
 
-/// 快捷鍵與 Esc；用實體按鍵比對，不受輸入法影響
-pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) {
+/// 快捷鍵與 Esc；用實體按鍵比對，不受輸入法影響。回傳 Esc 是不是用在關掉點選模式
+pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     let WindowEvent::KeyboardInput { event, .. } = event else {
-        return;
+        return false;
     };
     if event.state != ElementState::Pressed || event.repeat {
-        return;
+        return false;
     }
     let held = native::held();
     let Some(gui) = gui.upgrade() else {
-        return;
+        return false;
     };
     if event.physical_key == PhysicalKey::Code(KeyCode::KeyD) && held.super_key() && held.alt_key() {
         toggle(&gui);
     } else if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && active(&gui) {
         set(&gui, false);
+        return true;
     }
+    false
 }
 
 /// 一個元件的一行描述：型別、id、輔助功能標籤、位置與大小

@@ -32,7 +32,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
         handover::note_typing(&gui, event);
         drop::handle(&gui, event);
-        dialogs::handle_pick(&gui, event);
+        if dialogs::handle_pick(&gui, event) {
+            return EventResult::PreventDefault;
+        }
         if dialogs::jump::handle(&gui, event) {
             return EventResult::PreventDefault;
         }
@@ -45,7 +47,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             && gui
                 .upgrade()
                 .and_then(|gui| gui.window.upgrade())
-                .is_some_and(|shown| refer::escape(&shown) || order::let_go(&shown))
+                .is_some_and(|shown| refer::escape(&shown) || order::let_go(&shown) || dialogs::escape(&shown))
         {
             return EventResult::PreventDefault;
         }

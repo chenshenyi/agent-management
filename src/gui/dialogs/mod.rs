@@ -14,6 +14,7 @@ pub mod worktree;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use i_slint_core::window::{WindowInner, WindowKind};
 use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
@@ -105,6 +106,41 @@ pub fn open(window: &AppWindow, kind: DialogKind) {
 
 pub fn close(window: &AppWindow) {
     window.global::<Dialogs<'_>>().set_kind(DialogKind::None);
+}
+
+/// 按 Esc 等於按「取消」；回傳有沒有用掉這個按鍵。
+///
+/// 在按鍵進 Slint 之前就接：對話框不必搶焦點，取消之後游標還在原來的輸入框。
+/// 對話框裡的下拉選單開著時不接，Slint 自己會先關它
+pub fn escape(window: &AppWindow) -> bool {
+    let dialogs = window.global::<Dialogs<'_>>();
+    let stays = match dialogs.get_kind() {
+        // 快速跳轉與信任資料夾自己處理 Esc
+        DialogKind::None | DialogKind::Jump | DialogKind::Trust => true,
+        // 「取消」一直按得下去的
+        DialogKind::Install
+        | DialogKind::Session
+        | DialogKind::Choose
+        | DialogKind::Aside
+        | DialogKind::Branch
+        | DialogKind::Context => false,
+        // 做到一半不能關
+        DialogKind::Worktree
+        | DialogKind::Removal
+        | DialogKind::Prompt
+        | DialogKind::Confirm
+        | DialogKind::Clean
+        | DialogKind::Cookies => dialogs.get_busy(),
+    };
+    let listing = || {
+        let popups = WindowInner::from_pub(window.window()).active_popups();
+        popups.iter().any(|one| !matches!(one.window_kind, WindowKind::ToolTip))
+    };
+    if stays || listing() {
+        return false;
+    }
+    close(window);
+    true
 }
 
 /// 成功就回傳值；失敗把原因顯示在對話框裡
