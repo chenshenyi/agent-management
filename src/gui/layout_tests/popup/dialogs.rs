@@ -7,6 +7,7 @@ use i_slint_core::window::WindowInner;
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
+use super::super::find::{center, click};
 use super::super::window;
 use crate::gui::dialogs::escape;
 use crate::gui::ui::{AppWindow, DialogKind, Dialogs, Web};
@@ -70,7 +71,8 @@ fn escape_closes_an_open_list_before_the_dialog() {
     dialogs.set_kind(DialogKind::Worktree);
     settle();
     let list = ElementHandle::find_by_element_type_name(&window, "Select").last().unwrap();
-    list.invoke_accessible_default_action();
+    // 第一下就要打開，不是只拿到焦點
+    click(&window, center(&list));
     settle();
     let listed = || WindowInner::from_pub(window.window()).active_popups().len();
     assert_eq!(listed(), 1);

@@ -136,6 +136,8 @@ export component Select inherits Rectangle {
     }
     keys := FocusScope {
         enabled: root.enabled;
+        // 它疊在 `touch` 上面：自己收下第一次點擊的話，要點兩下清單才打開
+        focus-on-click: false;
         key-pressed(event) => {
             if event.text == Key.UpArrow {
                 root.choose(root.current-index - 1);
