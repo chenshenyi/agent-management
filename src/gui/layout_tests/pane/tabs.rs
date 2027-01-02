@@ -10,10 +10,11 @@ use slint::{ComponentHandle as _, LogicalPosition, LogicalSize, Model as _, Mode
 
 use super::change;
 use crate::gui::addons::tab::order::{bind_moving, spelled};
-use crate::gui::layout_tests::find::{center, click, hold, named, release};
+use crate::gui::layout_tests::find::{center, click, drag, hold, named, release};
 use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::{AppWindow, ExternalAction, Inspector, Pane, PaneDrag, TabEntry};
 use crate::model::panel::TabRow;
+use crate::model::plugins::icon;
 
 pub(in crate::gui::layout_tests) const FRONT: [(&str, &str); 7] = [
     ("files", "Files"),
@@ -44,6 +45,7 @@ pub(in crate::gui::layout_tests) fn fill(
             .map(|(id, name)| TabEntry {
                 id: (*id).into(),
                 title: (*name).into(),
+                icon: icon(id).into(),
                 front: shown,
                 approvals: *id == "approval",
             })
@@ -154,6 +156,43 @@ fn a_tucked_tab_opens_from_the_menu_and_can_be_put_in_the_row() {
     press("Queue");
     press("Memory");
     assert_eq!(*done.borrow(), ["memory", "heavy true", "memory true"]);
+}
+
+#[test]
+fn tabs_are_reordered_by_dragging_them_in_the_chooser() {
+    let window = wide();
+    fill(&window, &FRONT, &TUCKED[..1], "git");
+    let done = Rc::new(RefCell::new(Vec::new()));
+    let inspector = window.global::<Inspector<'_>>();
+    let placed = Rc::clone(&done);
+    inspector.on_tab_placed(move |id, other, after| {
+        placed.borrow_mut().push(format!("{id} {} {other}", if after { ">" } else { "<" }));
+    });
+    let changed = Rc::clone(&done);
+    inspector.on_tab_front(move |id, front| changed.borrow_mut().push(format!("{id} {front}")));
+    for label in ["More tabs", "Choose which to show…"] {
+        ElementHandle::find_by_accessible_label(&window, label).next().unwrap().invoke_accessible_default_action();
+        update_timers_and_animations();
+    }
+    let rows: Vec<_> = ElementHandle::find_by_element_type_name(&window, "ChoiceRow").collect();
+    assert_eq!(rows.len(), FRONT.len() + 1);
+    // 量到的是小視窗裡的座標；它靠右貼在「⋯」下面
+    let more = labelled(&window, "More tabs");
+    let (shown, size) = (more.absolute_position(), more.size());
+    let corner = (shown.x + size.width - 220.0, shown.y + size.height + 4.0);
+    let middle = |at: usize| {
+        let inside = center(&rows[at]);
+        LogicalPosition::new(corner.0 + inside.x, corner.1 + inside.y)
+    };
+    let near = |at: usize, down: f32| LogicalPosition::new(middle(at).x, middle(at).y + down);
+    // 原地放開是勾選，不是移動
+    click(&window, middle(1));
+    // 往上、往下、放回原位
+    drag(&window, middle(4), near(1, -10.0));
+    drag(&window, middle(0), near(3, 10.0));
+    drag(&window, middle(2), near(2, 10.0));
+    drag(&window, middle(7), near(0, -60.0));
+    assert_eq!(*done.borrow(), ["search false", "todo < search", "files > github", "quick < files"]);
 }
 
 /// 記下點了哪些、移了哪些

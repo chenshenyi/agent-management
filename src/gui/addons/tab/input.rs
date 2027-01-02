@@ -8,6 +8,7 @@ use slint::{ComponentHandle as _, Model as _};
 use super::super::super::refer;
 use super::super::super::ui::{AppWindow, Inspector};
 use super::{Gui, Kind, bar, menu, order, panes, rearrange, refresh, select, send, stack};
+use crate::model::panel::{TabRow, TabSpot};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
@@ -88,6 +89,11 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     on!(gui, page, on_external_select, |target, _shown, name| select(&target, &name));
     on!(gui, page, on_tab_front, |target, _shown, name, front| bar::set_front(&target, &name, front));
+    on!(gui, page, on_tab_placed, |target, _shown, name, other, after| {
+        let other = other.into();
+        let spot = if after { TabSpot::After(other) } else { TabSpot::Before(other) };
+        rearrange(&target, TabRow::Move { name: name.into(), spot });
+    });
     let moving = Rc::clone(gui);
     order::bind_moving(window, move |change| rearrange(&moving, change));
     menu::bind(window, gui);

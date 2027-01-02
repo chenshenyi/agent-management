@@ -46,6 +46,7 @@ export struct ViewRow {
 export struct TabEntry {
     id: string,
     title: string,
+    icon: string,
     front: bool,
     // 裡面有核可：有等著使用者的就標出來
     approvals: bool,
@@ -229,6 +230,8 @@ export global Inspector {
     // 核可分頁收在「⋯」裡
     in property <bool> approvals-tucked;
     callback tab-front(string, bool);
+    // 把一個分頁放到另一個的前面，或後面（true）
+    callback tab-placed(string, string, bool);
     // 分頁或功能的右鍵選單；排法每改一次 `arranged` 就加一，選單才會重算
     in property <int> arranged;
     pure callback tab-menu(string, int) -> [MenuEntry];

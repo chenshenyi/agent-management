@@ -1,42 +1,13 @@
-// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選，先後與疊法拖下面的標題列（`stack/title.slint`）或用右鍵選單改
+// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選、拖曳換先後，疊法拖下面的標題列（`stack/title.slint`）或用右鍵選單改
 
 import { Inspector, TabEntry } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, TabButton } from "../../controls/button.slint";
-import { Check } from "../../controls/check.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
 import { PopupMenu } from "../../controls/popup/menu.slint";
+import { Icons } from "../../controls/popup/entry.slint";
+import { TabChooser } from "stack/chooser.slint";
 import { DropPart, PaneDrag } from "stack/drag.slint";
-
-global TabIcons {
-    // 自己裝的分頁沒有圖示，共用拼圖的
-    public pure function of(id: string) -> image {
-        return id == "files" ? @image-url("../../icons/folder.svg")
-            : id == "search" ? @image-url("../../icons/search.svg")
-            : id == "git" ? @image-url("../../icons/git.svg")
-            : id == "compare" ? @image-url("../../icons/compare.svg")
-            : id == "branches" ? @image-url("../../icons/branch.svg")
-            : id == "stashes" ? @image-url("../../icons/stash.svg")
-            : id == "history" ? @image-url("../../icons/history.svg")
-            : id == "mr" ? @image-url("../../icons/pull-request.svg")
-            : id == "issue" ? @image-url("../../icons/issue.svg")
-            : id == "pipeline" ? @image-url("../../icons/pipeline.svg")
-            : id == "release" ? @image-url("../../icons/release.svg")
-            : id == "milestone" ? @image-url("../../icons/milestone.svg")
-            : id == "tag" ? @image-url("../../icons/tag.svg")
-            : id == "inbox" ? @image-url("../../icons/bell.svg")
-            : id == "todo" ? @image-url("../../icons/todo.svg")
-            : id == "quick" ? @image-url("../../icons/play.svg")
-            : id == "heavy" ? @image-url("../../icons/layers.svg")
-            : id == "cleanup" ? @image-url("../../icons/broom.svg")
-            : id == "bookmarks" ? @image-url("../../icons/bookmark.svg")
-            : id == "memory" ? @image-url("../../icons/memory.svg")
-            : id == "approval" ? @image-url("../../icons/approval.svg")
-            : id == "devices" ? @image-url("../../icons/device.svg")
-            : id == "snapshots" ? @image-url("../../icons/list.svg")
-            : @image-url("../../icons/plugin.svg");
-    }
-}
 
 // 收起來的一個分頁：圖示、名稱、有幾項等著使用者
 component TuckedTab inherits Rectangle {
@@ -54,7 +25,7 @@ component TuckedTab inherits Rectangle {
         padding-right: Theme.space-s;
         spacing: Theme.space-s;
         Icon {
-            icon: TabIcons.of(root.tab.id);
+            icon: Icons.of(root.tab.icon);
             tint: Theme.icon;
             size: 15px;
             y: (parent.height - self.height) / 2;
@@ -102,7 +73,7 @@ component RowTab inherits Rectangle {
         : root.pointer < root.x + root.width * 2 / 3 ? DropPart.into : DropPart.after;
     changed third => { PaneDrag.enter("tab:" + root.tab.id, root.third); }
     TabButton {
-        icon: TabIcons.of(root.tab.id);
+        icon: Icons.of(root.tab.icon);
         text: root.tab.title;
         badge: root.tab.approvals ? Inspector.approvals : 0;
         checked: Inspector.external-tab == root.tab.id;
@@ -257,22 +228,7 @@ export component TabStrip inherits HorizontalLayout {
             width: 220px;
             close-policy: PopupClosePolicy.close-on-click-outside;
             PopupCard {
-                VerticalLayout {
-                    padding: Theme.space-l;
-                    spacing: Theme.space-s;
-                    Text {
-                        text: @tr("Shown in the row");
-                        color: Theme.secondary;
-                        font-size: Theme.font-small;
-                        font-weight: 600;
-                    }
-                    for tab in Inspector.all-tabs: Check {
-                        height: 22px;
-                        text: tab.title;
-                        checked: tab.front;
-                        toggled(on) => { Inspector.tab-front(tab.id, on); }
-                    }
-                }
+                TabChooser { }
             }
         }
     }

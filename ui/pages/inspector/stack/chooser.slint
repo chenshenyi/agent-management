@@ -1,0 +1,145 @@
+// 選哪些分頁露在外面：點一下勾選，按著拖換先後
+
+import { Inspector, TabEntry } from "../state.slint";
+import { Theme } from "../../../theme.slint";
+import { Check } from "../../../controls/check.slint";
+import { Icon } from "../../../controls/button.slint";
+import { Icons } from "../../../controls/popup/entry.slint";
+import { ScrollView } from "../../../controls/scroll/view.slint";
+
+component ChoiceRow inherits Rectangle {
+    in property <TabEntry> tab;
+    in property <bool> moving;
+    // 拖著時指標在這一列裡的高度
+    callback drag(length);
+    callback drop();
+    border-radius: Theme.radius-small;
+    background: root.moving ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+        Icon {
+            icon: Icons.of(root.tab.icon);
+            tint: root.tab.front ? Theme.text : Theme.icon;
+            size: 15px;
+            y: (parent.height - self.height) / 2;
+        }
+        Check {
+            text: root.tab.title;
+            checked: root.tab.front;
+            horizontal-stretch: 1;
+            toggled(on) => { Inspector.tab-front(root.tab.id, on); }
+        }
+        Icon {
+            icon: @image-url("../../../icons/grip.svg");
+            tint: touch.has-hover ? Theme.secondary : Theme.tertiary.with-alpha(0.5);
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    // 疊在勾選框上面：整列都能拖，沒有拖動的才算點
+    touch := TouchArea {
+        private property <bool> dragged;
+        mouse-cursor: root.moving ? MouseCursor.grabbing : MouseCursor.pointer;
+        pointer-event(event) => {
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                self.dragged = false;
+            } else if (event.kind == PointerEventKind.up) {
+                if (self.dragged) {
+                    root.drop();
+                } else if (self.has-hover) {
+                    Inspector.tab-front(root.tab.id, !root.tab.front);
+                }
+            } else if (event.kind == PointerEventKind.cancel && self.dragged) {
+                root.drop();
+            }
+        }
+        moved => {
+            if (self.pressed && (self.dragged || abs(self.mouse-y - self.pressed-y) > 4px)) {
+                self.dragged = true;
+                root.drag(self.mouse-y);
+            }
+        }
+    }
+}
+
+export component TabChooser inherits VerticalLayout {
+    // 清單最多多高
+    in property <length> limit: 420px;
+    property <length> step: 28px;
+    property <int> count: Inspector.all-tabs.length;
+    // 正在拖第幾個；-1 沒有
+    property <int> held: -1;
+    // 指標在清單內容裡的高度，與放開會插在第幾個前面
+    property <length> pointer;
+    property <int> gap: clamp(round(root.pointer / root.step), 0, root.count);
+    property <bool> still: root.gap == root.held || root.gap == root.held + 1;
+    spacing: Theme.space-s;
+    padding: Theme.space-s;
+    Text {
+        text: @tr("Shown in the row");
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        font-weight: 600;
+    }
+    // 拖到上下緣時自己捲
+    Timer {
+        interval: 16ms;
+        running: root.held >= 0 && list.content-height > list.visible-height;
+        triggered => {
+            if (root.pointer + list.content-y < 14px && list.content-y < 0px) {
+                list.content-y = min(0px, list.content-y + 4px);
+                root.pointer = max(0px, root.pointer - 4px);
+            } else if (root.pointer + list.content-y > list.visible-height - 14px
+                && list.content-y > list.visible-height - list.content-height) {
+                list.content-y = max(list.visible-height - list.content-height, list.content-y - 4px);
+                root.pointer = min(list.content-height, root.pointer + 4px);
+            }
+        }
+    }
+    list := ScrollView {
+        // ScrollView 四邊各內縮 2px
+        height: min(root.limit, root.count * root.step + 4px);
+        content-width: self.visible-width;
+        content-height: root.count * root.step;
+        for tab[index] in Inspector.all-tabs: ChoiceRow {
+            x: 0px;
+            y: index * root.step;
+            width: list.visible-width - (list.content-height > list.visible-height ? 10px : 0px);
+            height: root.step;
+            tab: tab;
+            moving: root.held == index;
+            drag(at) => {
+                root.held = index;
+                root.pointer = self.y + at;
+            }
+            drop => {
+                // 靠著越過的那一個放
+                if (!root.still) {
+                    if (root.gap < index) {
+                        Inspector.tab-placed(tab.id, Inspector.all-tabs[root.gap].id, false);
+                    } else {
+                        Inspector.tab-placed(tab.id, Inspector.all-tabs[root.gap - 1].id, true);
+                    }
+                }
+                root.held = -1;
+            }
+        }
+        if root.held >= 0 && !root.still: Rectangle {
+            x: 0px;
+            y: clamp(root.gap * root.step - 1px, 0px, list.content-height - self.height);
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.accent;
+        }
+    }
+    Text {
+        text: @tr("Drag to change the order");
+        color: Theme.tertiary;
+        font-size: Theme.font-small;
+    }
+}
