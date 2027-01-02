@@ -3,6 +3,8 @@
 //! 接著只轉送按鍵本身的字元（半形的 `<`、`,`），所以輸入框拿到的是錯的標點。
 //! 這裡在 `insertText:replacementRange:` 旁邊記下輸入法實際給的字，緊接著的那個按鍵事件文字不一樣時，換成輸入法給的。
 
+pub mod command;
+
 use std::ffi::{CStr, c_char};
 use std::mem;
 use std::sync::{Mutex, OnceLock};

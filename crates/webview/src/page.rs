@@ -11,6 +11,7 @@ use objc2_foundation::{CGPoint, CGRect, CGSize, MainThreadMarker};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 
 use super::Frame;
+use am_ime::command;
 
 /// 按住 Cmd 的一個鍵要做的事
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,7 +151,7 @@ impl Page {
     #[expect(unsafe_code, reason = "讀按鍵事件、把動作送給有焦點的欄位")]
     fn handle(&self, event: &NSEvent) -> bool {
         // SAFETY: AppKit 在按鍵時傳進來的事件，讀它的欄位沒有副作用
-        let (flags, key) = unsafe { (event.modifierFlags(), event.charactersIgnoringModifiers()) };
+        let (flags, code) = unsafe { (event.modifierFlags(), event.keyCode()) };
         let held = |flag| flags.contains(flag);
         if !held(NSEventModifierFlags::NSEventModifierFlagCommand)
             || held(NSEventModifierFlags::NSEventModifierFlagControl)
@@ -158,7 +159,8 @@ impl Page {
         {
             return false;
         }
-        let key = key.map_or_default(|text| text.to_string().to_lowercase());
+        // 照按住 Cmd 時的排列：「Dvorak - QWERTY ⌘」這類配置跟平常打字的不一樣
+        let key = command::letter(code).map_or_default(String::from);
         let shift = held(NSEventModifierFlags::NSEventModifierFlagShift);
         match shortcut(*self.ivars(), &key, shift, held(NSEventModifierFlags::NSEventModifierFlagOption)) {
             Some(Shortcut::Undo { again }) => {

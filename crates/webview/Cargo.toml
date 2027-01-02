@@ -10,6 +10,8 @@ publish = false
 [dependencies]
 # 顯示文字的翻譯
 am-core = { path = "../core", version = "0.1.0" }
+# 按住 Cmd 時一個鍵算哪個字母
+am-ime = { path = "../ime", version = "0.1.0" }
 # 視窗與它的 NSView
 slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 # 終端機的輸出用 base64 送進網頁元件

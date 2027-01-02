@@ -11,8 +11,7 @@ use std::thread;
 use std::time::Duration;
 
 use clap::ValueEnum as _;
-use slint::winit_030::winit::event::{ElementState, WindowEvent};
-use slint::winit_030::winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
+use slint::winit_030::winit::event::{ElementState, KeyEvent, WindowEvent};
 use slint::{ComponentHandle as _, Model as _, SharedString, VecModel};
 
 use super::super::main::events::{self, session_key};
@@ -27,6 +26,7 @@ use crate::model::panel::JumpTo;
 use am_chat::search::Hit;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
+use am_ime::command;
 
 /// 停止打字多久才開始找對話：要讀很多檔案
 const PAUSE: Duration = Duration::from_millis(200);
@@ -306,36 +306,15 @@ fn open_chat(gui: &Gui, id: &str, turn: usize) {
     events::reveal(gui, &session_key(id));
 }
 
-/// 按住 Cmd 的是哪個鍵（小寫）、有沒有按 Shift
-pub fn command_key(key: &Key, physical: PhysicalKey) -> Option<(char, bool)> {
-    with_command(key, physical, native::held())
-}
-
-/// 照按鍵本身的字；注音等輸入來源給的不是英文字，就照實體按鍵的位置
-fn with_command(key: &Key, physical: PhysicalKey, held: ModifiersState) -> Option<(char, bool)> {
-    if !held.super_key() || held.control_key() || held.alt_key() {
-        return None;
-    }
-    let typed = match key {
-        Key::Character(text) => text.chars().next().filter(char::is_ascii_graphic),
-        Key::Named(_) | Key::Unidentified(_) | Key::Dead(_) => None,
-    };
-    let letter = typed.map(|one| one.to_ascii_lowercase()).or(match physical {
-        PhysicalKey::Code(KeyCode::KeyK) => Some('k'),
-        PhysicalKey::Code(KeyCode::KeyP) => Some('p'),
-        PhysicalKey::Code(KeyCode::KeyF) => Some('f'),
-        PhysicalKey::Code(KeyCode::KeyL) => Some('l'),
-        PhysicalKey::Code(KeyCode::KeyR) => Some('r'),
-        PhysicalKey::Code(KeyCode::BracketLeft) => Some('['),
-        PhysicalKey::Code(KeyCode::BracketRight) => Some(']'),
-        PhysicalKey::Code(_) | PhysicalKey::Unidentified(_) => None,
-    })?;
-    Some((letter, held.shift_key()))
+/// 按住 Cmd（沒按 Control、Option）的是哪個字（小寫）、有沒有按 Shift
+pub fn command_key(event: &KeyEvent) -> Option<(char, bool)> {
+    let held = native::held();
+    command::typed(event, held).filter(|_| !held.alt_key()).map(|letter| (letter, held.shift_key()))
 }
 
 /// 這個快捷鍵要找什麼
-fn shortcut(key: &Key, physical: PhysicalKey, held: ModifiersState) -> Option<JumpTo> {
-    match with_command(key, physical, held)? {
+const fn shortcut(key: (char, bool)) -> Option<JumpTo> {
+    match key {
         ('k', false) => Some(JumpTo::Places),
         ('p', false) => Some(JumpTo::Files),
         ('f', true) => Some(JumpTo::Chats),
@@ -351,7 +330,7 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     if event.state != ElementState::Pressed || event.repeat {
         return false;
     }
-    let to = shortcut(&event.logical_key, event.physical_key, native::held());
+    let to = command_key(event).and_then(shortcut);
     let Some((to, gui)) = to.zip(gui.upgrade()) else {
         return false;
     };
@@ -381,26 +360,4 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             go(&choosing, goal);
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn shortcuts_follow_the_letter_and_fall_back_to_the_position() {
-        let key = |text: &str| Key::Character(text.into());
-        let at = PhysicalKey::Code;
-        let command = ModifiersState::SUPER;
-        assert_eq!(shortcut(&key("k"), at(KeyCode::KeyK), command), Some(JumpTo::Places));
-        assert_eq!(shortcut(&key("p"), at(KeyCode::KeyP), command), Some(JumpTo::Files));
-        assert_eq!(shortcut(&key("F"), at(KeyCode::KeyF), command | ModifiersState::SHIFT), Some(JumpTo::Chats));
-        // 注音：K 的位置是「ㄜ」
-        assert_eq!(shortcut(&key("ㄜ"), at(KeyCode::KeyK), command), Some(JumpTo::Places));
-        // Dvorak：K 的位置打出來是 t
-        assert_eq!(shortcut(&key("t"), at(KeyCode::KeyK), command), None);
-        assert_eq!(shortcut(&key("k"), at(KeyCode::KeyK), ModifiersState::empty()), None);
-        assert_eq!(shortcut(&key("k"), at(KeyCode::KeyK), command | ModifiersState::ALT), None);
-        assert_eq!(shortcut(&key("f"), at(KeyCode::KeyF), command), None);
-    }
 }

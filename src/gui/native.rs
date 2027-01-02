@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use am_ime::command;
 use slint::ComponentHandle as _;
 use slint::winit_030::winit::event::WindowEvent;
 use slint::winit_030::winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -49,6 +50,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
                 .and_then(|gui| gui.window.upgrade())
                 .is_some_and(|shown| refer::escape(&shown) || order::let_go(&shown) || dialogs::escape(&shown))
         {
+            return EventResult::PreventDefault;
+        }
+        // 有的鍵盤配置按住 Cmd 會換排列：畫面的輸入框與快捷鍵收到的要是換過的字母
+        if command::filter(slint_window, event, held()) == EventResult::PreventDefault {
             return EventResult::PreventDefault;
         }
         am_ime::filter(slint_window, event)

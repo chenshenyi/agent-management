@@ -409,7 +409,7 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     else {
         return false;
     };
-    match dialogs::jump::command_key(&event.logical_key, event.physical_key) {
+    match dialogs::jump::command_key(event) {
         Some(('l', false)) => focus_address(&window),
         Some(('r', false)) => act(&gui, Web::Reload),
         Some(('[', false)) => act(&gui, Web::Back),

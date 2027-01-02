@@ -16,6 +16,7 @@ use crate::gui::ui::{AppWindow, Pick};
 use crate::gui::{Gui, inspector, native};
 use am_core::locale::tr;
 use am_core::trf;
+use am_ime::command;
 
 /// 最多列出幾層元件（由內往外數）
 const DEPTH: usize = 8;
@@ -53,7 +54,7 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     let Some(gui) = gui.upgrade() else {
         return false;
     };
-    if event.physical_key == PhysicalKey::Code(KeyCode::KeyD) && held.super_key() && held.alt_key() {
+    if held.alt_key() && command::typed(event, held) == Some('d') {
         toggle(&gui);
     } else if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && active(&gui) {
         set(&gui, false);

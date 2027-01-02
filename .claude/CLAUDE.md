@@ -224,6 +224,12 @@
   - `--ignore-working-copy` 不快照、不匯入 git 的變化、不寫 operation（`jj op log` 前後一樣），所以 git 剛做的事看不到。
   - jj 做的 commit 在 HEAD 的 reflog 是 `export from jj`。
 
+- 2027-01-02（macOS 27、winit 0.30.13，鍵盤配置用 `UCKeyTranslate` 測，沒有實機換輸入來源按過）：按住 Cmd 時 winit 的 `logical_key` 來自 `charactersIgnoringModifiers`，
+  「Dvorak - QWERTY ⌘」給的是 Dvorak 的字母（C 的位置是 j），NSMenu 卻照 QWERTY 比對。`UCKeyTranslate` 帶 Cmd 這個修飾鍵才得到配置自己的規則（QWERTYCMD 得 `cvx`、Dvorak 得 `jkq`）；
+  注音這類輸入法沒有配置資料，改查 `TISCopyCurrentASCIICapableKeyboardLayoutInputSource`。所有 Cmd 快捷鍵都經 `crates/ime/src/command.rs`。
+- 2027-01-02（claude 2.1.356，用本機假 API 測）：`-p` 的訊息以 `/skill` 開頭才展開；寫在句子中間的照原文送出，由模型自己決定用不用技能，
+  它看得到的是技能、自訂命令與 `init`、`security-review`，不含其他內建命令。所以句子中間的 `/` 只列這些（`commands --inline`）。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
 
 - 2026-12-25（macOS 27，`sandbox-exec` 的 `deny default` 加 `sysctl-read`）：CPU、記憶體、網路流量、磁碟讀寫與電池（IORegistry 屬性）不必另外開就讀得到；
