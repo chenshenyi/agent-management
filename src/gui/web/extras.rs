@@ -2,7 +2,7 @@
 
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
-use super::{Shown, note};
+use super::{Shown, note, notice};
 use crate::actions::Context;
 use crate::actions::plugins::{self, Installed};
 use crate::actions::web;
@@ -60,7 +60,10 @@ pub(super) fn extra(gui: &Gui, wanted: &str) {
         Ok(found.message)
     };
     gui.spawn(tr("Saving…"), work, |done, outcome| {
-        note(done, &outcome.unwrap_or_else(|problem| problem.to_string()));
+        match outcome {
+            Ok(text) => notice(done, &text),
+            Err(problem) => note(done, &problem.to_string()),
+        }
         addons::tab::reread(done);
     });
 }

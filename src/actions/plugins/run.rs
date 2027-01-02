@@ -9,6 +9,7 @@ use super::store::home;
 use super::store::installed;
 use crate::actions::session::open;
 use crate::actions::{Context, config, web};
+use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trf;
 use am_market::external::HOOKS;
@@ -185,10 +186,15 @@ pub(super) fn response(plugin: &Installed, text: &str) -> Result<Response, Strin
     }
     // 舊協定的沒辦法在設定裡允許，不叫使用者去找
     if newer && !refused.is_empty() && found.message.is_empty() {
+        // 視窗裡說的跟設定頁的勾選框同一句話；命令列靠 `error` 失敗結束，說的是 `extension grant` 要的代號
+        let wanted: Vec<String> = refused.iter().filter_map(|one| sandbox::describe(one)).collect();
+        found.message = trf!(
+            "Not allowed yet. In Settings → Extensions → {title}, turn on: {permissions}",
+            title = plugin.manifest.title,
+            permissions = wanted.join(tr(", "))
+        );
         let permissions = refused.join(", ");
-        found.message = trf!("Allow {name} to use {permissions} in Settings, then try again", name, permissions);
-        // 命令列靠這個失敗結束
-        found.error.clone_from(&found.message);
+        found.error = trf!("Allow {name} to use {permissions} in Settings, then try again", name, permissions);
     }
     Ok(found)
 }
@@ -200,6 +206,7 @@ mod tests {
 
     use serde_json::json;
 
+    use am_market::sandbox;
     use am_plugin::Query;
     use serde_json::Value;
 
@@ -229,7 +236,10 @@ mod tests {
         let allowed = response(&plugin(5, &["open:url", "clipboard"]), asked).unwrap();
         assert!(allowed.browse.is_some() && allowed.copy.is_some() && allowed.message.is_empty());
         let partly = response(&plugin(5, &["clipboard"]), asked).unwrap();
-        assert!(partly.browse.is_none() && partly.copy.is_some() && partly.message.contains("open:url"));
+        assert!(partly.browse.is_none() && partly.copy.is_some() && partly.error.contains("open:url"));
+        // 設定頁只有說明、沒有代號
+        let told = sandbox::describe("open:url").unwrap();
+        assert!(partly.message.contains(&told) && !partly.message.contains("open:url"), "{}", partly.message);
         assert!(partly.choose.unwrap().folders.is_some());
         let old = response(&plugin(2, &["open:url", "clipboard"]), asked).unwrap();
         assert!(old.browse.is_none() && old.copy.is_none() && old.choose.unwrap().folders.is_none());

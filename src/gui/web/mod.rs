@@ -33,6 +33,8 @@ const WATCH: Duration = Duration::from_millis(50);
 const SETTLED: Duration = Duration::from_secs(1);
 /// 還在載入時等久一點，標題多半還沒有
 const LOADING: Duration = Duration::from_secs(5);
+/// 「做好了」蓋著網頁的標題多久
+const NOTICE: Duration = Duration::from_secs(4);
 
 #[derive(Default)]
 pub struct State {
@@ -72,6 +74,19 @@ fn note(gui: &Gui, text: &str) {
     if let Some(window) = gui.window.upgrade() {
         window.global::<Page<'_>>().set_note(text.into());
     }
+}
+
+/// 做好了：說一下就把標題還回去。失敗的原因用 `note`，留到換頁
+fn notice(gui: &Gui, text: &str) {
+    note(gui, text);
+    let (shown, text) = (gui.window.clone(), SharedString::from(text));
+    Timer::single_shot(NOTICE, move || {
+        if let Some(window) = shown.upgrade()
+            && window.global::<Page<'_>>().get_note() == text
+        {
+            window.global::<Page<'_>>().set_note(SharedString::new());
+        }
+    });
 }
 
 /// 位置與顯示跟上畫面；沒開著網頁時什麼都不做
@@ -363,7 +378,7 @@ pub fn clear(gui: &Gui) {
     with_browser(gui, |browser| {
         browser.clear(move || {
             if let Some(strong) = me.upgrade() {
-                note(&strong, tr("Website data was cleared"));
+                notice(&strong, tr("Website data was cleared"));
                 reload(&strong);
             }
         });

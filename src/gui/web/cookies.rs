@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 
 use slint::ComponentHandle as _;
 
-use super::{note, reload, with_browser};
+use super::{notice, reload, with_browser};
 use crate::actions::Context;
 use crate::actions::web::safari::{self, Failure, PLUGIN};
 use crate::gui::ui::{AppWindow, DialogKind, Dialogs, Web};
@@ -39,7 +39,7 @@ fn store(gui: &Gui, cookies: &[Cookie]) {
     with_browser(gui, |browser| {
         browser.import(cookies, move |count| {
             if let Some(strong) = me.upgrade() {
-                note(&strong, &trn!(count = count, "Imported {count} cookie" | "Imported {count} cookies"));
+                notice(&strong, &trn!(count = count, "Imported {count} cookie" | "Imported {count} cookies"));
                 reload(&strong);
             }
         });

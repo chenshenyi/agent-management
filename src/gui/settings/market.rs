@@ -142,6 +142,8 @@ pub fn offer_bookmarks(gui: &Gui, window: &AppWindow) {
         tr("Continue…"),
     ];
     ask_confirm(gui, window, texts, Confirm::OfferBookmarks);
+    // 下一步還會再問，這裡什麼都不會改
+    window.global::<Dialogs<'_>>().set_confirm_safe(true);
 }
 
 /// 要看：市集抓到的可能還是舊的，先更新再開預覽
@@ -294,6 +296,7 @@ mod tests {
         let dialogs = stage.window.global::<Dialogs<'_>>();
         assert_eq!(dialogs.get_kind(), DialogKind::Confirm);
         assert_eq!(dialogs.get_confirm_heading(), "Bookmarks is now an extension");
+        assert!(dialogs.get_confirm_safe());
         dialogs.invoke_confirm_action();
         stage.wait("the preview", |stage| stage.window.global::<Dialogs<'_>>().get_kind() == DialogKind::Install);
         let permissions: Vec<(String, bool)> =
