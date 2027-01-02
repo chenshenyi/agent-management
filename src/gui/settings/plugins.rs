@@ -17,7 +17,7 @@ use crate::model::plugins::filtered;
 use crate::model::plugins::matches;
 use crate::model::plugins::removable;
 use crate::model::plugins::size_text;
-use crate::model::plugins::{PLUGINS, enabled, requires};
+use crate::model::plugins::{PLUGINS, enabled, external_icon, icon, requires};
 use crate::model::settings::{DISABLED, SETTINGS, change};
 use crate::system::config::{Config, Plugins};
 use am_core::locale::{Msg, msg, tr};
@@ -50,6 +50,7 @@ fn row(entry: &Entry, config: &Config) -> PluginRow {
     PluginRow {
         id: entry.plugin.id.into(),
         title: entry.plugin.title.tr().into(),
+        icon: icon(entry.plugin.id).into(),
         description: described(entry, config).into(),
         tags: entry.tags.join(tr(", ")).into(),
         size: size_text(entry.bytes).into(),
@@ -76,6 +77,7 @@ fn external_row(one: &Installed, plugins: &Plugins) -> PluginRow {
     PluginRow {
         id: manifest.name.as_str().into(),
         title: manifest.title.as_str().into(),
+        icon: external_icon(&manifest.icon, &manifest.name, Kind::of(&manifest.contributes).page()).into(),
         description: leveled(manifest).into(),
         tags: manifest.tags.join(tr(", ")).into(),
         size: SharedString::new(),
@@ -100,6 +102,7 @@ pub fn removed(plugins: &Plugins, page: &str) -> Vec<OfferRow> {
     let row = |one: Entry| OfferRow {
         spec: one.plugin.title.tr().into(),
         name: one.plugin.id.into(),
+        icon: icon(one.plugin.id).into(),
         description: one.plugin.description.tr().into(),
         installed: false,
         builtin: true,

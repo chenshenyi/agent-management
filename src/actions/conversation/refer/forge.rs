@@ -94,7 +94,7 @@ pub(super) fn issue_text(ask: &Ask<'_>, issue: &Issue) -> Outcome<Resolved> {
     ];
     let commands = if ask.context.enabled("approval") { vec![vec!["approval", "kinds"]] } else { Vec::new() };
     let text = ask.write(tr("Referenced issue"), &facts, &commands)?;
-    Ok(Resolved { label: format!("{number} {}", issue.title), icon: "question", text })
+    Ok(Resolved { label: format!("{number} {}", issue.title), icon: "issue", text })
 }
 
 pub(super) fn release(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {

@@ -29,8 +29,8 @@ reason = "根目錄的檔案由 Cargo、git 固定，不能搬進子資料夾"
 # 圖示是同一種東西的平行集合，拆資料夾沒有意義
 [[structure.rules]]
 scope = "../ui/icons"
-max_files = 80
-warn_files_at = 40
+max_files = 160
+warn_files_at = 150
 reason = "圖示是同一類的平行素材"
 
 # 一個 crate 一個功能，彼此平行；再分一層要改每個 Cargo.toml 的路徑

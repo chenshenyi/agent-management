@@ -3,7 +3,8 @@
 import { OfferRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { Divider } from "row.slint";
-import { ActionButton, IconButton, MoreButton } from "../../controls/button.slint";
+import { ActionButton, Icon, IconButton, MoreButton } from "../../controls/button.slint";
+import { Icons } from "../../controls/popup/entry.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
 
@@ -15,7 +16,13 @@ export component OfferCard inherits Card {
             HorizontalLayout {
                 padding: 10px;
                 padding-left: 16px;
-                spacing: 8px;
+                spacing: 12px;
+                Icon {
+                    icon: Icons.of(offer.icon);
+                    tint: Theme.icon;
+                    size: 16px;
+                    y: (parent.height - self.height) / 2;
+                }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     Body { text: offer.spec; }

@@ -3,7 +3,8 @@
 import { PluginRow, Settings } from "state.slint";
 import { Divider, SettingCard } from "row.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, MoreButton } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, MoreButton } from "../../controls/button.slint";
+import { Icons } from "../../controls/popup/entry.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
@@ -26,6 +27,12 @@ component PluginLine inherits Rectangle {
         spacing: 4px;
         HorizontalLayout {
             spacing: 8px;
+            Icon {
+                icon: Icons.of(root.plugin.icon);
+                tint: root.plugin.enabled ? Theme.icon : Theme.disabled;
+                size: 16px;
+                y: (parent.height - self.height) / 2;
+            }
             Text {
                 text: root.plugin.title;
                 color: Theme.text;
@@ -189,8 +196,18 @@ export component PluginsSection inherits VerticalLayout {
             }
         }
     }
-    if Settings.plugin.id != "": Heading {
-        text: Settings.plugin.title;
+    if Settings.plugin.id != "": HorizontalLayout {
+        spacing: Theme.space-s;
+        Icon {
+            icon: Icons.of(Settings.plugin.icon);
+            tint: Theme.icon;
+            size: 20px;
+            y: (parent.height - self.height) / 2;
+        }
+        Heading {
+            text: Settings.plugin.title;
+            horizontal-stretch: 1;
+        }
     }
     if Settings.plugin.id != "": Body {
         text: Settings.plugin.description;

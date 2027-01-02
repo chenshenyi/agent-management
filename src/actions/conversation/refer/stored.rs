@@ -6,6 +6,7 @@ use crate::actions::plugins;
 use crate::actions::web;
 use crate::actions::web::pages;
 use crate::actions::{edit, heavy, quick, todo};
+use crate::model::plugins::icon;
 use crate::model::quick::Job;
 use crate::model::quick::schedule::Schedule;
 use am_core::locale::tr;
@@ -73,7 +74,7 @@ pub(super) fn quick(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let mut text = ask.write(tr("Referenced quick command"), &facts, &commands)?;
     text.push_str(tr("`quick set` replaces the whole command: pass every option it should keep."));
     text.push('\n');
-    Ok(Resolved { label: definition.name.clone(), icon: "play", text })
+    Ok(Resolved { label: definition.name.clone(), icon: icon("quick"), text })
 }
 
 pub(super) fn queue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -90,7 +91,7 @@ pub(super) fn queue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     ];
     let commands = [vec!["heavy", "log", &one.code], vec!["heavy", "stop", &one.code]];
     let text = ask.write(tr("Referenced queued command"), &facts, &commands)?;
-    Ok(Resolved { label: one.command.lines().next().unwrap_or_default().to_owned(), icon: "layers", text })
+    Ok(Resolved { label: one.command.lines().next().unwrap_or_default().to_owned(), icon: icon("heavy"), text })
 }
 
 pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -111,7 +112,7 @@ pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolve
         .collect();
     let heading = trf!("Referenced item from the {title} extension", title);
     let text = ask.write(&heading, &facts, &commands)?;
-    let icon = if found.icon == "bookmark" { "bookmark" } else { "layers" };
+    let icon = if found.icon == "bookmark" { "bookmark" } else { "plugin" };
     Ok(Resolved { label: clipped(&found.label), icon, text })
 }
 

@@ -14,6 +14,7 @@ use super::{refresh, reread, stack, with_page};
 use crate::actions::plugins::host;
 use crate::actions::remote::{hosting, review};
 use crate::model::panel::groups::{USUAL, owner};
+use crate::model::plugins::external_icon;
 use am_core::locale::tr;
 use am_core::trf;
 use am_device::Platform;
@@ -145,6 +146,7 @@ fn external(gui: &Gui) -> Vec<Feature> {
     tabs.map(|one| Feature {
         id: one.manifest.name.clone(),
         title: one.manifest.title.clone(),
+        icon: external_icon(&one.manifest.icon, &one.manifest.name, "").to_owned(),
         replaces: one.manifest.replaces.clone(),
     })
     .collect()

@@ -8,6 +8,7 @@ use super::super::super::main::view::sync;
 use super::super::super::ui::{Inspector, TabEntry};
 use super::super::super::{Gui, inspector};
 use super::order;
+use crate::model::plugins::icon;
 use am_core::locale::{tr, tr_in};
 use am_core::trf;
 
@@ -40,6 +41,7 @@ const TUCKED: [&str; 17] = [
 pub(super) struct Feature {
     pub id: String,
     pub title: String,
+    pub icon: String,
     /// 它取代的內建功能：露不露出來照那一個的預設
     pub replaces: Option<String>,
 }
@@ -71,7 +73,7 @@ impl Feature {
             "devices" => tr("Devices"),
             other => other,
         };
-        Self { id: id.to_owned(), title: title.to_owned(), replaces: None }
+        Self { id: id.to_owned(), title: title.to_owned(), icon: icon(id).to_owned(), replaces: None }
     }
 
     fn tucked_by_default(&self) -> bool {
@@ -124,6 +126,7 @@ pub(super) fn arrange(gui: &Gui) {
     let entry = |one: &Offer| TabEntry {
         id: one.id().into(),
         title: one.0.first().map_or("", |first| &first.title).into(),
+        icon: one.0.first().map_or("", |first| &first.icon).into(),
         front: one.in_front(&choices),
         approvals: one.has("approval"),
     };

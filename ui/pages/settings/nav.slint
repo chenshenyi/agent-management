@@ -1,6 +1,6 @@
 // 設定頁開著時右側欄放的：搜尋框，與分頁清單（有搜尋字時是找到的項目）
 
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "../../controls/scroll/view.slint";
 import { HitRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { Caption, TextField } from "../../controls/field.slint";
@@ -17,31 +17,31 @@ component NavRow inherits Rectangle {
 // 每個分頁的圖示；沒列到的用清單的
 global PageIcons {
     public pure function of(id: string) -> image {
-        return id == "agent" ? @image-url("../../icons/session.svg")
+        return id == "agent" ? @image-url("../../icons/bot.svg")
             : id == "run" ? @image-url("../../icons/play.svg")
-            : id == "allowed" ? @image-url("../../icons/check.svg")
-            : id == "commit" ? @image-url("../../icons/git.svg")
+            : id == "allowed" ? @image-url("../../icons/shield-check.svg")
+            : id == "commit" ? @image-url("../../icons/wand.svg")
             : id == "claude-code" ? @image-url("../../icons/claude.svg")
-            : id == "claude-version" ? @image-url("../../icons/refresh.svg")
-            : id == "claude-plugins" ? @image-url("../../icons/plugin.svg")
+            : id == "claude-version" ? @image-url("../../icons/download.svg")
+            : id == "claude-plugins" ? @image-url("../../icons/release.svg")
             : id == "claude-skills" ? @image-url("../../icons/sparkles.svg")
-            : id == "claude-mcp" ? @image-url("../../icons/layers.svg")
+            : id == "claude-mcp" ? @image-url("../../icons/server.svg")
             : id == "opening" ? @image-url("../../icons/external.svg")
             : id == "terminal" ? @image-url("../../icons/terminal.svg")
             : id == "open" ? @image-url("../../icons/folder-open.svg")
-            : id == "workspaces" ? @image-url("../../icons/repository.svg")
+            : id == "workspaces" ? @image-url("../../icons/folders.svg")
             : id == "roots" ? @image-url("../../icons/folder.svg")
             : id == "worktree" ? @image-url("../../icons/worktree.svg")
             : id == "merge" ? @image-url("../../icons/merge.svg")
             : id == "plugins" ? @image-url("../../icons/plugin.svg")
-            : id == "core" ? @image-url("../../icons/plugin.svg")
+            : id == "core" ? @image-url("../../icons/layers.svg")
             : id == "hosting" ? @image-url("../../icons/pull-request.svg")
-            : id == "highlight" ? @image-url("../../icons/file.svg")
-            : id == "theme" ? @image-url("../../icons/eye.svg")
-            : id == "locale" ? @image-url("../../icons/globe.svg")
-            : id == "market" ? @image-url("../../icons/target.svg")
+            : id == "highlight" ? @image-url("../../icons/code.svg")
+            : id == "theme" ? @image-url("../../icons/palette.svg")
+            : id == "locale" ? @image-url("../../icons/languages.svg")
+            : id == "market" ? @image-url("../../icons/store.svg")
             : id == "shortcuts" ? @image-url("../../icons/keyboard.svg")
-            : id == "about" ? @image-url("../../icons/question.svg")
+            : id == "about" ? @image-url("../../icons/info.svg")
             : @image-url("../../icons/list.svg");
     }
 }

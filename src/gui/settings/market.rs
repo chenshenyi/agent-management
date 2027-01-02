@@ -11,6 +11,7 @@ use super::super::{Gui, addons};
 use super::plugins;
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Consent, Kind};
+use crate::model::plugins::external_icon;
 use am_core::locale::tr;
 use am_core::trf;
 use am_market::external::Level;
@@ -41,6 +42,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
                 // 別的市集的同名 plugin 不算：解除安裝會刪錯
                 installed: found.is_some_and(|have| have.marketplace == one.name),
                 spec: format!("{}@{}", listed.name, one.name).into(),
+                icon: external_icon("", &listed.name, kind.page()).into(),
                 name: listed.name.into(),
                 description: listed.description.into(),
                 builtin: false,

@@ -71,7 +71,8 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
   extension 從主市集搬到旁邊的 repo 時，裝好的會改記新的位置
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
 - 每個 extension 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
-  `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`、`theme`、`locale`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`、`locales`、`restart`（選填，後兩個見「語系」與「要重新啟動的 extension」）。
+  `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`、`theme`、`locale`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`、`icon`、`locales`、`restart`（選填，後兩個見「語系」與「要重新啟動的 extension」）。
+  `icon` 是分頁與 extension 清單上的圖示，填主程式認得的名稱（`ui/controls/popup/entry.slint` 的 `Icons`，跟列與按鈕的圖示同一份）；不寫就用那一類的（主題、語系…），再不然是拼圖。
   `tags` 由做 extension 的人定，使用者只能拿來篩選，不能改。
 - `filter`：側欄篩選按鈕的一個選項（標題用 extension 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
   回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。

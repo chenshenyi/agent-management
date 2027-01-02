@@ -113,6 +113,9 @@ pub struct Manifest {
     pub protocol: u32,
     pub name: String,
     pub title: String,
+    /// 分頁與清單上的圖示（主程式認得的名稱）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
     #[serde(default)]
     pub description: String,
     #[serde(default)]

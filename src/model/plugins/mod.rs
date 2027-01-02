@@ -1,6 +1,7 @@
 //! plugin 目錄的查詢：tag（做 plugin 的人定的，使用者不能改）、篩選與搜尋、行數。視窗的 Plugins 頁與 `plugin` 命令共用。
 
 mod catalog;
+mod icons;
 #[cfg(test)]
 mod shared;
 
@@ -9,6 +10,7 @@ use crate::system::config::Config;
 use std::collections::BTreeSet;
 
 pub use catalog::{MOVED, PLUGINS, Plugin};
+pub use icons::{external as external_icon, icon};
 
 // `BYTES`：照 `PLUGINS` 的順序，每個 plugin 原始碼的位元組數
 include!(concat!(env!("OUT_DIR"), "/plugin_sizes.rs"));
