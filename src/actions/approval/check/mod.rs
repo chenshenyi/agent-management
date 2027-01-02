@@ -1,5 +1,8 @@
 //! 提出一項之前的檢查：這個分類要的都有、用不到的不留，送出時才不會失敗或多送。
 
+mod edit;
+pub mod files;
+
 use std::collections::BTreeMap;
 use std::iter;
 use std::path::Path;
@@ -9,7 +12,6 @@ use jiff::civil::Date;
 use super::acceptance::{check_device_target, checked_images, is_acceptance};
 use super::refused;
 use crate::actions::worktree::device::card_platform;
-use crate::model::approval::edit::Edit;
 use crate::model::approval::kind::{self, Kind, MergeWay, Need};
 use crate::model::approval::reply::{CHECKLIST, QUESTION, is_question, stays_here};
 use crate::model::approval::{Content, Verdict};
@@ -27,6 +29,17 @@ const PART_COUNT: usize = 30;
 /// 一張卡片最多幾個標籤、每個最多幾個字
 const TAG_COUNT: usize = 5;
 const TAG_LENGTH: usize = 30;
+
+/// 重開、改標籤這些與里程碑的開關不帶內容：寫了也不會送
+const SILENT: [&str; 7] = [
+    "reopen",
+    ":milestone-close",
+    "resolve",
+    ":update-branch",
+    ":auto-merge-off",
+    ":release-delete",
+    ":release-upload",
+];
 
 /// Jira 的專案代號：大寫字母開頭，後面是大寫字母、數字與底線
 fn is_project(text: &str) -> bool {
@@ -46,11 +59,16 @@ fn full_commit(directory: &Path, name: &str) -> Outcome<String> {
     found.ok_or_else(|| Problem::Refused(trf!("No commit “{name}”; give the full 40-character hash", name)))
 }
 
-/// 標籤的名稱要合法；沒指定 commit 就是這個標籤指到的，還沒有這個標籤是現在這個
-fn tag(directory: &Path, content: &mut Content) -> Outcome {
+fn tag_name(directory: &Path, content: &Content) -> Outcome {
     if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
         return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
     }
+    Ok(())
+}
+
+/// 標籤的名稱要合法；沒指定 commit 就是這個標籤指到的，還沒有這個標籤是現在這個
+fn tag(directory: &Path, content: &mut Content) -> Outcome {
+    tag_name(directory, content)?;
     let named = format!("refs/tags/{}", content.target);
     let at = match content.commit.as_str() {
         "" if am_git::commit_of(directory, &named).is_some() => named.as_str(),
@@ -61,58 +79,16 @@ fn tag(directory: &Path, content: &mut Content) -> Outcome {
     Ok(())
 }
 
-/// 要請誰 review；GitHub 的團隊寫成 `org/team`，其他跟 [`edit`] 裡的帳號一樣
-fn reviewers(kind: &str, edit: &mut Edit) -> Outcome {
-    for person in edit.add_reviewers.iter_mut().chain(edit.remove_reviewers.iter_mut()) {
-        *person = person.trim().to_owned();
-        let parts = person.split('/').count();
-        let team = kind.starts_with("github:") && parts == 2;
-        if !(parts == 1 || team) || person.split('/').any(|part| !is_account(part)) {
-            return refused(tr("Write the user name alone, e.g. octocat"));
-        }
+/// 沒指定就是目前的分支與它現在的 commit
+fn branch(directory: &Path, content: &mut Content) -> Outcome {
+    if content.branch.is_empty() {
+        content.branch = changes::branch(directory);
     }
-    let both = edit.add_reviewers.iter().find(|one| edit.remove_reviewers.contains(one));
-    both.map_or(Ok(()), |name| refused(trf!("“{name}” cannot be both added and removed", name)))
-}
-
-/// `glab` 把開頭的 `+`、`-`、`!` 當成加或拿掉，`gh` 有 `@me` 這種代稱：寫的是誰就是誰
-fn is_account(name: &str) -> bool {
-    let strange = |one: char| one.is_whitespace() || matches!(one, ',' | '@');
-    !name.is_empty() && !name.contains(strange) && !name.starts_with(['+', '-', '!'])
-}
-
-/// 改 issue 或 MR 的內容：名稱合法、沒有又加又拿掉的，而且真的有改
-fn edit(kind: &str, edit: &mut Edit) -> Outcome {
-    reviewers(kind, edit)?;
-    if let Some(title) = &mut edit.title {
-        *title = title.trim().to_owned();
-        if title.is_empty() || title.lines().count() != 1 {
-            return refused(tr("The title has to be a single line"));
-        }
+    if content.branch.is_empty() || !am_git::branch_exists(directory, &content.branch) {
+        return refused(trf!("No local branch “{branch}” (--branch)", branch = content.branch));
     }
-    let Edit { add_labels, remove_labels, assign, unassign, milestone, .. } = &mut *edit;
-    for label in add_labels.iter_mut().chain(remove_labels.iter_mut()) {
-        check_label(label)?;
-    }
-    for person in assign.iter_mut().chain(unassign.iter_mut()) {
-        *person = person.trim().to_owned();
-        if !is_account(person) {
-            return refused(tr("Write the user name alone, e.g. octocat"));
-        }
-    }
-    if let Some(name) = milestone {
-        *name = name.trim().to_owned();
-        if name.lines().count() > 1 {
-            return refused(tr("The name of the milestone has to be a single line (--milestone)"));
-        }
-    }
-    let both = add_labels.iter().find(|one| remove_labels.contains(one));
-    if let Some(name) = both.or_else(|| assign.iter().find(|one| unassign.contains(one))) {
-        return refused(trf!("“{name}” cannot be both added and removed", name));
-    }
-    if edit.is_empty() {
-        return refused(tr("Say what to change with `issue edit` or `mr edit`"));
-    }
+    let at = if content.commit.is_empty() { format!("refs/heads/{}", content.branch) } else { content.commit.clone() };
+    content.commit = full_commit(directory, &at)?;
     Ok(())
 }
 
@@ -146,7 +122,7 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
             refused(tr("Use `issue edit-comment` to propose a change to one of your comments"))
         }
         Need::Comment => refused(tr("Use `review edit-comment` to propose a change to one of your comments")),
-        Need::Edit => edit(name, content.edit.get_or_insert_default()),
+        Need::Edit => edit::edit(name, content.edit.get_or_insert_default()),
         Need::Thread if !content.comment.is_empty() => Ok(()),
         Need::Thread => refused(tr("Use `mr reply` or `mr resolve` to say which conversation")),
         Need::Quick if content.quick.is_some() && !content.target.is_empty() => Ok(()),
@@ -154,6 +130,8 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
         Need::HowToOpen if content.target.lines().count() == 1 => Ok(()),
         Need::HowToOpen => refused(tr("Say how to open it on the device, in one line (--target)")),
         Need::Tag => tag(directory, content),
+        Need::Release => tag_name(directory, content),
+        Need::Files => files::check(directory, &mut content.files),
         Need::Commit => {
             given(
                 &content.commit,
@@ -162,21 +140,7 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
             content.commit = full_commit(directory, &content.commit)?;
             Ok(())
         }
-        Need::Branch => {
-            if content.branch.is_empty() {
-                content.branch = changes::branch(directory);
-            }
-            if content.branch.is_empty() || !am_git::branch_exists(directory, &content.branch) {
-                return refused(trf!("No local branch “{branch}” (--branch)", branch = content.branch));
-            }
-            let at = if content.commit.is_empty() {
-                format!("refs/heads/{}", content.branch)
-            } else {
-                content.commit.clone()
-            };
-            content.commit = full_commit(directory, &at)?;
-            Ok(())
-        }
+        Need::Branch => branch(directory, content),
     }
 }
 
@@ -188,11 +152,9 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let opens = matches!(name, "github:pr" | "gitlab:mr");
     let files = matches!(name, "github:issue" | "gitlab:issue");
     let milestone = name.ends_with(":milestone");
-    // 重開、改標籤這些與里程碑的開關不帶內容：寫了也不會送
-    let silent = ["reopen", ":milestone-close", "resolve", ":update-branch", ":auto-merge-off"];
     let edits = has(Need::Edit);
     let describes = edits && content.edit.as_ref().is_some_and(|one| one.describe);
-    let silent = silent.iter().any(|one| name.ends_with(one)) || edits && !describes;
+    let silent = SILENT.iter().any(|one| name.ends_with(one)) || edits && !describes;
     // MR 與 issue 的都能指定是哪個 repo 的；沒寫就是資料夾的
     let elsewhere = has(Need::Target) && kind::names_repository(name);
     let merges = kind::merges(name);
@@ -201,6 +163,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         target: keep(
             has(Need::Target)
                 || has(Need::Tag)
+                || has(Need::Release)
                 || has(Need::Quick)
                 || has(Need::HowToOpen)
                 || card_platform(name).is_some(),
@@ -229,6 +192,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         repository: keep(elsewhere, content.repository),
         comment: keep(has(Need::Comment) || has(Need::Thread), content.comment),
         before: keep(has(Need::Comment) || describes, content.before),
+        files: if has(Need::Files) { content.files } else { Vec::new() },
         quick: content.quick.filter(|_| has(Need::Quick)),
         images: content.images,
         multi: name == CHECKLIST || content.multi && is_question(name),
@@ -326,19 +290,10 @@ fn check_parts(name: &str, content: &mut Content) -> Outcome {
     Ok(())
 }
 
-fn check_label(label: &mut String) -> Outcome {
-    *label = label.trim().to_owned();
-    // `gh`、`glab` 用逗號分開標籤：帶逗號的會變成兩個
-    if label.is_empty() || label.lines().count() != 1 || label.contains(',') {
-        return refused(tr("A label is one line without commas (--label)"));
-    }
-    Ok(())
-}
-
 /// 開 issue 的標籤、里程碑與新里程碑的到期日
 fn check_site(content: &mut Content) -> Outcome {
     for label in &mut content.labels {
-        check_label(label)?;
+        edit::check_label(label)?;
     }
     content.milestone = content.milestone.trim().to_owned();
     if content.milestone.lines().count() > 1 {

@@ -51,6 +51,10 @@ pub enum Need {
     Commit,
     /// release 的 tag
     Tag,
+    /// 已經有的 release：只看標籤的名稱，跟本機的 commit 無關
+    Release,
+    /// 要上傳的檔案
+    Files,
     Project,
     IssueType,
     Status,
@@ -119,7 +123,13 @@ const MILESTONES: &[Kind] = &[
 ];
 
 /// 兩家一樣；目標是標籤的名稱
-const RELEASES: &[Kind] = &[grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body])];
+const RELEASE: Kind = grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body]);
+const RELEASE_EDIT: Kind = kind("release-edit", msg("Edit release"), &[Need::Release, Need::Edit]);
+const RELEASE_DELETE: Kind = grave("release-delete", msg("Delete release"), &[Need::Release]);
+/// 公開的 repo 上，傳出去就可能有人下載了
+const RELEASE_UPLOAD: Kind = grave("release-upload", msg("Upload files to a release"), &[Need::Release, Need::Files]);
+/// 只有 GitHub 有草稿
+const RELEASE_PUBLISH: Kind = grave("release-publish", msg("Publish the draft release"), &[Need::Release, Need::Body]);
 
 pub static SERVICES: [Service; 8] = [
     Service {
@@ -181,7 +191,7 @@ pub static SERVICES: [Service; 8] = [
                     kind("run-cancel", msg("Cancel pipeline"), &[Need::Target]),
                 ],
             ),
-            group("release", "Release", RELEASES),
+            group("release", "Release", &[RELEASE, RELEASE_EDIT, RELEASE_PUBLISH, RELEASE_UPLOAD, RELEASE_DELETE]),
         ],
     },
     Service {
@@ -233,7 +243,7 @@ pub static SERVICES: [Service; 8] = [
                     kind("run-cancel", msg("Cancel pipeline"), &[Need::Target]),
                 ],
             ),
-            group("release", "Release", RELEASES),
+            group("release", "Release", &[RELEASE, RELEASE_EDIT, RELEASE_UPLOAD, RELEASE_DELETE]),
         ],
     },
     Service {
@@ -308,6 +318,11 @@ pub fn merges_later(name: &str) -> bool {
 /// 是不是動 pipeline 的（重跑、取消、啟動）：代號是 pipeline 或工作的，送法也不同
 pub fn is_pipeline(name: &str) -> bool {
     place(name).is_some_and(|(_, group, _)| group.id == "run")
+}
+
+/// 改、刪已經有的 release，或上傳檔案給它
+pub fn changes_release(name: &str) -> bool {
+    place(name).is_some_and(|(_, _, kind)| kind.needs.contains(&Need::Release))
 }
 
 /// MR 與 issue 的：能指定是哪個 repo 的，不一定是資料夾的那一個

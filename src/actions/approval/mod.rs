@@ -27,6 +27,7 @@ pub use acceptance::{PLUGIN as ACCEPTANCE, REAL_DEVICE, is_acceptance, thumbnail
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
+pub use check::files::attach as attach_files;
 use check::{check_need, check_text, checked};
 pub use direct::send_now;
 pub use parts::{ask, check, pause, resume};
@@ -60,7 +61,7 @@ pub fn facts(item: &Item) -> String {
     let one = &item.content;
     let short: String = one.commit.chars().take(7).collect();
     let sigil = match item.kind.as_str() {
-        "github:release" | "gitlab:release" => "",
+        name if name.contains(":release") => "",
         name if name.starts_with("github:") => "#",
         name if name.starts_with("gitlab:") && name.contains(":issue") => "#",
         name if kind::is_pipeline(name) => "#",

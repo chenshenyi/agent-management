@@ -198,8 +198,17 @@ pub fn ask(command: Command) -> Result<String, String> {
 ///
 /// 執行不了、失敗（錯誤輸出的第一行）或太久沒有回應；最後一種不代表沒送出去。
 pub fn execute(command: Command, input: Option<String>) -> Result<String, String> {
+    execute_within(command, input, SENDING)
+}
+
+/// 同 [`execute`]，最多等 `limit`：傳檔案要比較久
+///
+/// # Errors
+///
+/// 同 [`execute`]。
+pub fn execute_within(command: Command, input: Option<String>, limit: Duration) -> Result<String, String> {
     let changing = changes_the_site(&command).then(|| command_folder(&command));
-    let done = wait(command, input, SENDING);
+    let done = wait(command, input, limit);
     // 失敗也算：沒有回應的不代表沒送出去
     if let Some(directory) = changing {
         cache::changing(directory.as_deref());

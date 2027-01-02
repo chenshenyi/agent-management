@@ -34,6 +34,7 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - On an issue, change it with `{CLI} issue edit-comment <number> <comment id> --body-file -`; ids are in `{CLI} issue view <number> --json`
 - To have a scheduled quick command also run while the window is closed, do not use a category: run `{CLI} quick launch <quick command id>`; it makes the card
 - `github:issue`, `gitlab:issue`: title and content; `github:release`, `gitlab:release`: `--target <tag> --title --body`
+- To change a release that already exists, do not use a category: `{CLI} release edit <tag> --title --body-file -`, `{CLI} release publish <tag>` (a draft), `{CLI} release upload <tag> <file>…` or `{CLI} release delete <tag>`; each makes the card
 - `jira:issue`: `--project <key> --type <type> --title --body`; `jira:comment`: `--target <issue key> --body`; `jira:transition`: `--target <issue key> --status <status>`
 - `proposal:feature|improvement|plan`: ask whether something should be done. Once approved, it is handed to you to start on
 

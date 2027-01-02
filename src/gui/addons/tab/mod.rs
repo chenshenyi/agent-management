@@ -409,6 +409,9 @@ fn ask(gui: &Gui, window: &AppWindow, name: &str, found: &mut Response) {
     if let Some(choose) = found.choose.take() {
         dialogs::ask_choice(gui, window, name, choose);
     }
+    if let Some(asked) = found.files.take() {
+        leads::pick_files(gui, name, asked);
+    }
 }
 
 fn apply(gui: &Gui, name: &str, live: &Rc<Live>, answer: Result<Response, String>) {

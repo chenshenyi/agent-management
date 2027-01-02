@@ -96,13 +96,15 @@ const MILESTONE: Plugin = plugin(
 const RELEASE: Plugin = plugin(
     "release",
     msg("Releases"),
-    msg("Releases of the repo with their notes and files, on GitHub or GitLab; write and publish a new one"),
+    msg("Releases of the repo with their notes and files, on GitHub or GitLab; write a new one, change one or add files to it"),
     &[msg("Right sidebar"), msg("Main area"), fixed("git"), msg("Network")],
     &[
         "src/cli/work/forge/release.rs",
         "src/gui/addons/tabs/forge/release/mod.rs",
-        "src/gui/addons/tabs/forge/release/page.rs",
+        "src/gui/addons/tabs/forge/release/page/mod.rs",
+        "src/gui/addons/tabs/forge/release/page/one.rs",
         "src/actions/remote/release.rs",
+        "src/actions/remote/tracker/release.rs",
         "crates/features/forge/src/tracker/release.rs",
     ],
 );

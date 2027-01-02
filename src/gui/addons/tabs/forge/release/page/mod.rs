@@ -1,28 +1,29 @@
-//! 中間欄的 release 頁：看一個的說明與附檔，或寫一個新的。新的先寫在確認框裡，使用者同意才發。
+//! 中間欄的 release 頁：看一個的說明與附檔、改它（見 [`one`]），或寫一個新的。要送的先寫在確認框裡，使用者同意才送。
+
+mod one;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use super::super::cards::{age, note, writing};
+use super::super::cards::writing;
 use super::super::place;
+#[cfg(test)]
+use super::super::send::Done;
 use super::super::send::Sender;
-use super::{Shelf, standing};
+use super::Shelf;
 use crate::actions::Context;
-use crate::actions::inspect;
 use crate::actions::remote::release as prepare;
-use crate::actions::remote::tracker::Change;
-use crate::model::plugins::size_text;
+use crate::actions::remote::tracker::{Change, Onto};
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
-use am_forge::tracker::release::Release;
 use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
+use one::Sheet;
 
 /// 這個功能的代號；不在側欄的任何分頁裡
 pub const PAGE: &str = "release-page";
 pub(super) const SHOW: &str = "show:";
 pub(super) const NEW: &str = "new:";
-const FILE: &str = "file:";
 
 type Place = (PathBuf, Forge);
 
@@ -41,6 +42,8 @@ struct Draft {
 enum View {
     One(String),
     New,
+    /// 剛刪掉的
+    Gone,
 }
 
 #[derive(Debug)]
@@ -50,24 +53,8 @@ pub struct Page {
     sender: Sender,
     reading: Option<(Place, View)>,
     drafts: HashMap<Place, Draft>,
-}
-
-fn shown(one: &Release, response: &mut Response) {
-    response.summary.clone_from(&one.title);
-    let facts = [standing(one).unwrap_or_default().to_owned(), one.tag.clone(), one.author.clone(), age(&one.at)];
-    response.lines.push(facts.into_iter().filter(|fact| !fact.is_empty()).collect::<Vec<_>>().join(" · "));
-    response.more = vec![Action::new("web", tr("Open on the web"))];
-    let words = note("notes".to_owned(), &one.author, &one.at, &one.body);
-    let empty = words.body.is_empty();
-    response.rows = vec![TabRow { body: if empty { tr("No notes").to_owned() } else { words.body }, ..words }];
-    response.lower = vec![super::super::heading(tr("Files"), one.assets.len())];
-    response.lower.extend(one.assets.iter().enumerate().map(|(at, file)| TabRow {
-        id: format!("{FILE}{at}"),
-        text: file.name.clone(),
-        detail: file.size.map_or_default(size_text),
-        depth: 1,
-        ..TabRow::default()
-    }));
+    /// 改到一半的說明，照標籤；看別的再回來還在
+    sheets: HashMap<(Place, String), Sheet>,
 }
 
 impl Draft {
@@ -108,7 +95,14 @@ impl Draft {
 
 impl Page {
     pub(super) fn new(context: Context, shelf: Shelf) -> Self {
-        Self { context, shelf, sender: Sender::default(), reading: None, drafts: HashMap::new() }
+        Self {
+            context,
+            shelf,
+            sender: Sender::default(),
+            reading: None,
+            drafts: HashMap::new(),
+            sheets: HashMap::new(),
+        }
     }
 
     /// 打開來寫；`tag` 空的而且還沒寫過，就先填最新的、還沒發過的標籤
@@ -194,22 +188,25 @@ impl Page {
         }
     }
 
-    fn act_one(&self, (top, forge): &Place, tag: &str, query: &Query, response: &mut Response) {
+    fn act_one(&mut self, place: &Place, tag: &str, query: &Query, response: &mut Response) {
+        let (top, forge) = place;
+        let sheet = self.sheets.entry((place.clone(), tag.to_owned())).or_default();
+        let action = query.action.as_deref().unwrap_or_default();
+        if let Some(field) = action.strip_prefix("set:") {
+            return one::typed(sheet, tag, field, query.input.as_deref().unwrap_or_default());
+        }
+        if action == "send" {
+            let (answers, at, token) = (self.shelf.clone(), place.clone(), query.item.as_deref().unwrap_or_default());
+            return self.sender.agree(&self.context, token, move |_| answers.outdated(&at.0, at.1));
+        }
         let all = self.shelf.found(top, *forge).1.and_then(Result::ok).unwrap_or_default();
-        let Some(one) = all.into_iter().find(|one| one.tag == tag) else {
+        let Some(shown) = all.iter().find(|one| one.tag == tag) else {
             return;
         };
-        let item = query.item.as_deref().unwrap_or_default();
-        let url = match query.action.as_deref() {
-            None => item
-                .strip_prefix(FILE)
-                .and_then(|at| one.assets.get(at.parse::<usize>().ok()?))
-                .map(|file| file.url.clone()),
-            Some("web") => Some(one.url),
-            Some(_) => None,
-        };
-        if let Some(Err(problem)) = url.as_deref().map(inspect::open_url) {
-            response.message = problem.to_string();
+        match one::act(shown, *forge, (sheet, query), response) {
+            Some(Ok((change, texts))) => response.confirm = Some(self.sender.ask((top, *forge), change, texts)),
+            Some(Err(said)) => response.message = said,
+            None => {}
         }
     }
 
@@ -221,11 +218,25 @@ impl Page {
         if let Some(problem) = done.problem {
             return problem;
         }
-        if let Some(Change::Release { tag, .. }) = done.sent
-            && let Some((place, view)) = self.reading.as_mut().filter(|(place, _)| place.0 == done.directory)
-        {
-            self.drafts.remove(place);
-            *view = View::One(tag);
+        let Some((place, view)) = self.reading.as_mut().filter(|(place, _)| place.0 == done.directory) else {
+            return String::new();
+        };
+        match done.sent {
+            Some(Change::Release { tag, .. }) => {
+                self.drafts.remove(place);
+                *view = View::One(tag);
+            }
+            Some(Change::OnRelease { tag, act, .. }) => match act {
+                Onto::Delete => {
+                    self.sheets.remove(&(place.clone(), tag.clone()));
+                    if *view == View::One(tag) {
+                        *view = View::Gone;
+                    }
+                }
+                Onto::Edit { edit, .. } if edit.describe => drop(self.sheets.remove(&(place.clone(), tag))),
+                Onto::Edit { .. } | Onto::Publish { .. } | Onto::Upload { .. } => {}
+            },
+            _ => {}
         }
         String::new()
     }
@@ -239,18 +250,34 @@ impl Page {
         match (view, found) {
             (View::New, _) => self.drafts.entry(place.clone()).or_default().form(*forge, response),
             (View::One(tag), Some(Ok(all))) => match all.iter().find(|one| one.tag == *tag) {
-                Some(one) => shown(one, response),
+                Some(one) => {
+                    let sheet = self.sheets.entry((place.clone(), tag.clone())).or_default();
+                    one::show(one, *forge, (sheet, busy.is_some()), response);
+                }
                 None if loading => {}
                 None => response.lines.push(trf!("There is no release {tag}", tag)),
             },
             (View::One(_), Some(Err(problem))) => response.lines.push(problem),
-            (View::One(_), None) => {}
+            (View::One(_), None) | (View::Gone, _) => {}
         }
         response.lines.extend(busy.map(str::to_owned));
         response.lines.extend(self.sender.said(top));
-        if loading && response.rows.is_empty() {
+        if loading && response.rows.is_empty() && *view != View::Gone {
             response.lines.push(tr("Loading…").to_owned());
         }
+    }
+}
+
+#[cfg(test)]
+impl Page {
+    /// 確認框開著的那一份
+    pub(super) fn asked(&self) -> Option<&Change> {
+        self.sender.asked()
+    }
+
+    /// 當作送成了
+    pub(super) fn finish(&mut self, directory: PathBuf, sent: Change) {
+        self.sender.finish(Done { directory, sent: Some(sent), ..Done::default() });
     }
 }
 
@@ -271,6 +298,7 @@ impl Plugin for Page {
             }
             match view {
                 View::One(tag) => self.act_one(&here, &tag, query, &mut response),
+                View::Gone => {}
                 View::New => self.act_new(&here, query, &mut response),
             }
         }

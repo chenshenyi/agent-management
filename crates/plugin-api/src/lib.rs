@@ -161,6 +161,10 @@ pub struct Response {
     pub below: Vec<Field>,
     /// 請主程式問使用者一個名稱（新增、改名）；填好送 `action`＋`item`＋`input`
     pub prompt: Option<Prompt>,
+    /// 請主程式讓使用者選檔案，可以好幾個；選了送 `action`＋`item`＋`input`（完整路徑的 JSON 陣列），`value` 用不到。
+    /// 只有內建的分頁用得到
+    #[serde(skip)]
+    pub files: Option<Prompt>,
     /// 請主程式讓使用者從清單挑一個；挑了送 `action`＋`item`＋`input`（挑的 `id`）
     pub choose: Option<Choose>,
     /// 列表空白處的右鍵選單

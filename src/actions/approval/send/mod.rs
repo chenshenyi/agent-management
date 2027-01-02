@@ -220,7 +220,7 @@ fn jira(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     Some(vec![step(command, arguments, None)])
 }
 
-/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review、合併與 release、改留言、里程碑、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
+/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review、合併與 release、改現有的 release、改留言、里程碑、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
 pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
     let mut found = match service {
@@ -266,6 +266,7 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
         kind if comment::KINDS.iter().any(|one| kind.ends_with(&format!(":{one}"))) => return comment::update(item),
         kind if request::KINDS.iter().any(|one| kind.ends_with(&format!(":{one}"))) => return request::send(item),
         "gitlab:release" => return release::send(item),
+        kind if kind::changes_release(kind) => return release::change(item),
         kind if kind.contains(":milestone") => return milestone::send(item),
         name if kind::is_pipeline(name) => return run::send(item),
         _ => {}
@@ -295,7 +296,7 @@ mod tests {
 
     use super::{Step, request, steps, url_in};
     use crate::model::approval::edit::Edit;
-    use crate::model::approval::kind::{Need, SERVICES, is_pipeline, merges_later};
+    use crate::model::approval::kind::{Need, SERVICES, changes_release, is_pipeline, merges_later};
     use crate::model::approval::{Content, Item};
 
     fn item(kind: &str) -> Item {
@@ -330,6 +331,7 @@ mod tests {
                     || super::comment::KINDS.contains(&kind.id)
                     || request::KINDS.contains(&kind.id)
                     || merges_later(&name)
+                    || changes_release(&name)
                     || kind.id.starts_with("milestone")
                     || is_pipeline(&name);
                 if api || name == "schedule:launch" {

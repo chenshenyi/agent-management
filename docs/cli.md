@@ -48,6 +48,10 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「Release」分頁的清單，點一個在中間欄看說明與附檔 | `release list [--dir] [--site …]`、`release view <標籤>` | `[{tag, title, body, author, at, draft, prerelease, url, assets: [{name, url, size}]}]`；`view` 是其中一筆 |
 | 寫 release 時的「列出上個標籤之後的 commit」 | `release notes <標籤> [--dir] [--site …]`（標籤可以還沒建立） | `{since, notes}`（前面沒有標籤時 `since` 是 null） |
 | 發 release（視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出**） | `release create <標籤> [--title] [--body｜--body-file] [--draft] [--dir] [--site …]`（`--draft` 只有 GitHub） | `{id, kind}` |
+| release 頁上改說明、重新命名（視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出**） | `release edit <標籤> [--title] [--body｜--body-file] [--dir] [--site …]`（只送有改的；提出後說明在網站上被改過就不送） | `{id, kind}` |
+| 草稿上的「發布…」（同上） | `release publish <標籤> [--dir] [--site …]`（只有 GitHub 的草稿；提出後說明在網站上被改過就不發） | `{id, kind}` |
+| 檔案標題上的「＋」上傳檔案（同上） | `release upload <標籤> <檔案>… [--dir] [--site …]`（最多 20 個；提出後檔案變了、或已經有同名的就不送） | `{id, kind}` |
+| release 頁「⋯」的「刪除…」（同上） | `release delete <標籤> [--dir] [--site …]`（標籤留著） | `{id, kind}` |
 | 右側欄「通知匣」分頁：GitHub 的未讀通知與 GitLab 的待辦，不分 repo | `inbox list`（有一個網站問不到時，其他的照樣印，最後以失敗結束） | `[{id, repository, kind, reference, title, url, reason, at}]`；`id` 例 `github.com:123`，`kind` 是 `mr`、`issue`、`release`、`commit`、`pipeline`、`discussion`、`other`，`reason` 是網站寫的那個字 |
 | 通知匣的「在網站上標成已讀」與一次標很多則（GitLab 是把待辦標成完成） | `inbox read <代號>…`（有一個代號不對就全部不送） | `{message}` |
 | 右側欄「標籤」分頁的清單 | `tag list [--dir]` | `[{name, commit, at, subject}]` |

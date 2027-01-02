@@ -1,6 +1,7 @@
 //! 對 issue、里程碑、release 與 MR 做的事：寫成一張核可卡片的內容。視窗看過確認框後直接送（`send`），命令列只能提出（`propose`）。
 
 mod act;
+mod release;
 
 use std::path::Path;
 
@@ -16,6 +17,8 @@ use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
 use am_forge::tracker::issue;
+use am_forge::tracker::release::{self as published, Release};
+pub use release::Onto;
 
 /// 要在網站上做的一件事
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +78,12 @@ pub enum Change {
         /// 確認框上寫的那個；空的是標籤的，還沒有標籤就是目前的
         commit: String,
     },
+    /// 對已經有的 release；`title` 是它現在的標題
+    OnRelease {
+        tag: String,
+        title: String,
+        act: Onto,
+    },
     /// 推送 `branch` 停在 `commit` 的那一版，再開 MR 合併進 `base`
     OpenRequest {
         title: String,
@@ -100,9 +109,15 @@ impl Change {
         Self::Release { tag, title, notes, draft, commit }
     }
 
-    /// 送出去是把東西關掉，其餘是新增、修改或重新打開
+    /// 送出去是把東西關掉或刪掉，其餘是新增、修改或重新打開
     pub const fn closing(&self) -> bool {
-        matches!(self, Self::Close { .. } | Self::CloseMilestone { .. } | Self::Request { act: Act::Close { .. }, .. })
+        matches!(
+            self,
+            Self::Close { .. }
+                | Self::CloseMilestone { .. }
+                | Self::Request { act: Act::Close { .. }, .. }
+                | Self::OnRelease { act: Onto::Delete, .. }
+        )
     }
 
     /// 核可的分類與內容
@@ -133,6 +148,7 @@ impl Change {
             }
             Self::CloseMilestone { number, title } => ("milestone-close", Content { title, ..target(number) }),
             Self::Request { address, title, act } => act.card(&address, &title),
+            Self::OnRelease { tag, title, act } => act.card(tag, title),
             Self::ReopenMilestone { number, title } => ("milestone-reopen", Content { title, ..target(number) }),
         };
         let service = match forge {
@@ -159,6 +175,19 @@ pub fn propose(
 ) -> Outcome<Item> {
     let (category, wording) = change.card(forge);
     approval::add(context, directory, &category, wording, session)
+}
+
+/// 提出對 `tag` 這個 release 做的事；`act` 拿到它現在的樣子。要連網
+pub fn on_release(
+    context: &Context,
+    (directory, forge): (&Path, Forge),
+    tag: &str,
+    act: impl FnOnce(&Release) -> Outcome<Onto>,
+    session: Option<&str>,
+) -> Outcome<Item> {
+    let now = published::find(directory, forge, tag.trim()).map_err(Problem::Refused)?;
+    let act = act(&now)?;
+    propose(context, directory, forge, Change::OnRelease { tag: now.tag, title: now.title, act }, session)
 }
 
 /// 改自己在 issue 的一則留言：新的內容放進核可。`id` 是 [`issue::Note::id`]，要連網看它現在的內容
@@ -211,13 +240,14 @@ pub fn hand_over(context: &Context, directory: &Path, url: &str, to: Option<&str
 
 #[cfg(test)]
 mod tests {
-    use super::Change;
+    use super::{Change, Onto};
     use crate::model::approval::edit::Edit;
     use crate::model::approval::kind;
     use am_forge::Forge;
 
     #[test]
     fn every_change_is_a_category_of_both_sites() {
+        let on = |act| Change::OnRelease { tag: "v1".into(), title: "t".into(), act };
         let changes = [
             Change::Comment { number: 1, body: "b".into() },
             Change::Revise { number: 1, note: "talk:1".into(), before: "a".into(), body: "b".into() },
@@ -237,9 +267,15 @@ mod tests {
             Change::CloseMilestone { number: 1, title: "t".into() },
             Change::ReopenMilestone { number: 1, title: "t".into() },
             Change::release("v1", "", "n".into(), false, String::new()),
+            on(Onto::Edit { edit: Box::default(), body: String::new(), before: String::new() }),
+            on(Onto::Publish { notes: "n".into() }),
+            on(Onto::Upload { files: Vec::new() }),
+            on(Onto::Delete),
         ];
         for forge in [Forge::GitHub, Forge::GitLab] {
-            for change in &changes {
+            // GitLab 沒有草稿
+            let drafts = |one: &&Change| !matches!(one, Change::OnRelease { act: Onto::Publish { .. }, .. });
+            for change in changes.iter().filter(|one| forge == Forge::GitHub || drafts(one)) {
                 let (name, _) = change.clone().card(forge);
                 assert!(kind::find(&name).is_some(), "{name}");
             }

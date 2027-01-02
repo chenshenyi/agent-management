@@ -194,6 +194,7 @@ impl Page {
             | Change::CloseMilestone { .. }
             | Change::ReopenMilestone { .. }
             | Change::Release { .. }
+            | Change::OnRelease { .. }
             | Change::OpenRequest { .. }
             | Change::Request { .. } => return String::new(),
         };

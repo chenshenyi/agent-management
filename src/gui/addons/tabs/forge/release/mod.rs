@@ -66,11 +66,15 @@ fn standing(one: &Release) -> Option<&'static str> {
     }
 }
 
+/// 標題說了標籤沒說的事；`v1.0` 的 `1.0` 不算
+fn titled(one: &Release) -> bool {
+    !one.title.is_empty() && one.title != one.tag && Some(one.title.as_str()) != one.tag.strip_prefix('v')
+}
+
 fn row(one: &Release) -> TabRow {
-    let named = one.title != one.tag && !one.title.is_empty();
     TabRow {
         id: one.tag.clone(),
-        text: if named { format!("{} {}", one.tag, one.title) } else { one.tag.clone() },
+        text: if titled(one) { format!("{} {}", one.tag, one.title) } else { one.tag.clone() },
         // 側欄窄，兩樣都寫會被截掉；頁上有時間
         detail: standing(one).map_or_else(|| age(&one.at), str::to_owned),
         detail_tone: if one.draft { "warning" } else { "" }.to_owned(),

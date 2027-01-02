@@ -1,29 +1,33 @@
 //! 等使用者核可的項目，存在 `approvals.json`（XDG data）。
 
+pub mod attached;
 pub mod edit;
 pub mod kind;
 pub mod part;
 pub mod reply;
+mod review;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
+use super::plugins::size_text;
 use super::quick::Definition;
 use am_core::file;
 use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use attached::Attached;
 use edit::Edit;
 use part::{Part, Pause};
 use reply::{Link, Reply};
+pub use review::{Inline, Verdict};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 12;
+const VERSION: u32 = 13;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -66,69 +70,6 @@ impl State {
 
     pub const fn handled(self) -> bool {
         matches!(self, Self::Done | Self::Rejected | Self::Replaced | Self::Resolved)
-    }
-}
-
-/// 一份 review 的結論
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum Verdict {
-    /// Only leave comments
-    #[default]
-    Comment,
-    Approve,
-    /// It should not be merged before the changes are made
-    RequestChanges,
-}
-
-impl Verdict {
-    pub const ALL: [Self; 3] = [Self::Comment, Self::Approve, Self::RequestChanges];
-
-    /// 存檔與命令列用的名稱
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Comment => "comment",
-            Self::Approve => "approve",
-            Self::RequestChanges => "request-changes",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Comment => tr("Only comment"),
-            Self::Approve => tr("Approve the MR"),
-            Self::RequestChanges => tr("Request changes"),
-        }
-    }
-}
-
-/// 一份 review 裡留在程式碼上的一則
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Inline {
-    pub path: String,
-    /// 最後一行；只有一行時沒有 `start`
-    pub line: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub start: Option<u32>,
-    /// 被刪掉的行，行號是改之前的
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub removed: bool,
-    /// 沒改過的行在改之前是第幾行；GitLab 兩個都要
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub other: Option<u32>,
-    /// 改名前的路徑；沒改名是空的
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub old_path: String,
-    pub body: String,
-}
-
-impl Inline {
-    /// `src/a.rs:12-14`
-    pub fn label(&self) -> String {
-        let first = self.start.map_or_else(String::new, |start| format!("{start}-"));
-        let removed = if self.removed { tr(" (removed)") } else { "" };
-        format!("{}:{first}{}{removed}", self.path, self.line)
     }
 }
 
@@ -221,6 +162,9 @@ pub struct Content {
     /// 對現有的 issue 或 MR 改什麼
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edit: Option<Edit>,
+    /// 要傳到 release 的檔案
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<Attached>,
 }
 
 impl Content {
@@ -234,9 +178,12 @@ impl Content {
         let inline = self.comments.iter().map(|one| format!("{}\n{}", one.label(), one.body));
         // 改留言：看得到原本寫的
         let before = (!self.before.is_empty()).then(|| format!("{}\n{}", tr("Before this change:"), self.before));
+        let files = self.files.iter().map(|one| format!("{}  {}", one.path.display(), size_text(one.size)));
+        let files = (!self.files.is_empty()).then(|| files.collect::<Vec<_>>().join("\n"));
         Some(self.body.clone())
             .filter(|body| !body.is_empty())
             .into_iter()
+            .chain(files)
             .chain(inline)
             .chain(before)
             .collect::<Vec<_>>()
