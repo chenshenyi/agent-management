@@ -8,12 +8,11 @@ use serde_json::{Map, Value, json};
 
 use super::Session;
 use super::hooked::{self, Blocked};
-use super::skills::{ACCEPTANCE_SKILL, APPROVAL_SKILL, DEVICE_SKILL};
 use crate::system::config::Claude;
 use am_chat::approval::PLAN_TOOL;
 use am_chat::refs::{self, Item};
 use am_chat::transcripts;
-use am_core::locale::{Msg, fixed, msg, tr};
+use am_core::locale::tr;
 use am_core::trf;
 
 /// 附加到系統提示詞：使用者看的是對話裡最後一則訊息
@@ -145,89 +144,15 @@ fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
 
 /// 載入外掛資料夾的旗標；舊版 Claude Code 沒有，用之前要確認（`system::claude::supports`）
 pub const PLUGIN_FLAG: &str = "--plugin-dir";
-/// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑，`{ABOUT}` 是說明。
-/// 最前面是它屬於哪個 plugin（空的是一定要有；空白隔開的是有任一個在用就要）
-pub const PLUGIN_FILES: [(&str, &str, Msg); 6] = [
-    (
-        "",
-        ".claude-plugin/plugin.json",
-        fixed(
-            r#"{"name": "agent-management", "version": "1", "description": "{ABOUT}"}
+/// 本程式給每個啟動的 claude 帶的外掛的清單檔（只在那一次啟動生效，不寫進 `~/.claude`），`{ABOUT}` 是說明；技能在 [`super::skills`]
+pub const MANIFEST: (&str, &str) = (
+    ".claude-plugin/plugin.json",
+    r#"{"name": "agent-management", "version": "1", "description": "{ABOUT}"}
 "#,
-        ),
-    ),
-    (
-        "todo",
-        "skills/todo/SKILL.md",
-        msg(r#"---
-name: todo
-description: Record things found while working that should be handled later in the To-do list in Agent Management's right sidebar, and check them off when done. Use it for tests to add, code to refactor, problems to follow up, work left unfinished this time, or when the user asks you to note something down.
----
-
-# To-do
-
-To-dos are a list that belongs to a folder. The user sees them on the To-do tab in the right sidebar of Agent Management. Fill it in yourself; you do not have to wait to be asked.
-
-`{CLI}` below is the command line of Agent Management; copy it exactly as written. Run it in this session's working folder and do not `cd` elsewhere first (to-dos are stored for the folder you run it in).
-
-## Commands
-
-- List: `{CLI} todo list` (add `--json` for programs)
-- Add: `{CLI} todo add "one sentence"` (`--parent <id>` adds it under an item; `--kind <type>`)
-- Change type: `{CLI} todo kind <id> <type>`. Types: `todo` normal, `decision` waiting for the user to decide, `review` waiting for someone else's code review, `running` you are working on it
-- Waiting: `{CLI} todo set <id> --wait user|others|system --what "what for" [--link <url>]` (`add` takes the same options). `others` is a person such as a reviewer, `system` a build or a pipeline; `--wait none` when it is over. If `--what` contains the id of an approval card, it ends by itself once the card is answered
-- Only the user can do it: `{CLI} todo add "one sentence" --owner user`. It is listed in what waits for the user, and you get a message when they say it is done
-- Done: `{CLI} todo done <id>` (`--undo` marks it as not done again)
-
-## Rules
-
-- Run `list` before adding, and do not add something that is already there or nearly the same.
-- One sentence per item, starting with a verb, specific enough for someone else to act on, e.g. “Add a test for empty output in `parse_files`”.
-- Only record what will not be finished this time; if you are about to do it, just do it.
-- When you start on an item, change it to `running`; when you stop, say what it is waiting for with `set --wait`, or change it back to `todo`. Every unfinished item is either being worked on or says what it waits for.
-- Mark an item `done` when you finish it. Do not remove items the user added (do not use `rm` or `clear`).
-- Do not put passwords, keys or personal data in to-dos.
-- Mention in your last reply which to-dos you added.
-"#),
-    ),
-    ("approval", "skills/approval/SKILL.md", APPROVAL_SKILL),
-    ("acceptance", "skills/acceptance/SKILL.md", ACCEPTANCE_SKILL),
-    ("heavy", "skills/heavy/SKILL.md", HEAVY_SKILL),
-    ("ios-simulator android-emulator", "skills/device/SKILL.md", DEVICE_SKILL),
-];
+);
 
 /// 以前的版本寫進外掛資料夾、現在沒有了的技能
 pub const RETIRED_SKILL: &str = "skills/pueue";
-
-const HEAVY_SKILL: Msg = msg(r"---
-name: heavy
-description: Run commands that keep the CPU or memory busy through the queue of this computer, so that several agents do not overload it at once: full builds, whole test suites, linting a whole project, Docker image builds, bundling, large data processing, local model runs. Use it before running any such command, instead of running it directly.
----
-
-# Heavy commands
-
-Other agents work on this computer at the same time. Heavy commands wait in one line, and only a few run at once (one, unless the user changed it).
-
-`{CLI}` below is the command line of Agent Management; copy it exactly as written.
-
-## Commands
-
-- Run: `{CLI} heavy run -- cargo test --workspace`. It waits for its turn, runs in the current folder with the current environment, prints the last 200 lines of output (`--lines <n>` for more) and succeeds only if the command did
-- To stop a command that runs too long: `{CLI} heavy run --timeout 30m -- <command>`. `--for` is how long you wait for the result; `--timeout` is how long the command may run, counted from when its turn comes. A command stopped this way ends as timed out
-- With shell syntax, pass one quoted argument: `{CLI} heavy run -- 'npm ci && npm run build'`
-- Go on waiting: `{CLI} heavy wait <id>`
-- Look: `{CLI} heavy list`, `{CLI} heavy log <id>`
-- Give up on one you queued: `{CLI} heavy stop <id>`
-
-## Rules
-
-- `run` and `wait` return after 100 seconds at the latest. Exit code 3 with “has not ended yet” is not a failure: the command is still in line or running. Call `wait` with the id it printed until it ends, and never queue it again. If it was interrupted (for example, the computer restarted), queue it again when you still need the result. `--for 9m` waits longer; then also give the Bash tool a timeout of 600000.
-- Do not finish your turn while a command whose result you need is still in the queue.
-- Exception: when it says the queue is paused, waiting does not help. Do not resume the queue or run the command directly to get around it; tell the user the id and that the queue is paused, and finish your turn.
-- Queue only heavy work that ends by itself. Run quick commands (git, searching, a single test, checking one file) directly, and never queue servers, watchers or anything that asks for input: they would block the line.
-- One heavy job per call. Do not start heavy commands in the background to get around the line.
-- Do not stop, clear, pause or reorder what others queued, and do not change how many run at once.
-");
 
 /// 任務後面接上附件：絕對路徑，寫在引用的區塊裡（[`am_chat::refs`]），請 agent 用 Read 工具看（圖片也一樣）
 pub fn with_attachments(prompt: &str, files: &[PathBuf]) -> String {

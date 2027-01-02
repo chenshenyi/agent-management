@@ -183,6 +183,7 @@ const APPROVAL: Plugin = Plugin {
         "src/model/approval/review.rs",
         "src/model/approval/attached.rs",
         "src/model/approval/kind.rs",
+        "src/model/approval/usage.rs",
         "src/model/approval/reply.rs",
         "src/model/approval/part.rs",
         "src/actions/approval/mod.rs",

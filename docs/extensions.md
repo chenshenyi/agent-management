@@ -236,7 +236,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 `tone`（語意色，`muted` 是灰掉的完成項）、`detail_tone`（只給 `detail` 的語意色，標題維持一般的顏色）、`menu`（右鍵選單；有 `section` 的項目是可勾的，`checked` 是目前選中）。
 `refer`（選填，`<種類>:<代號>`，寫法見 [cli.md 的引用](cli.md#引用)）讓這一列可以拖進對話；市集的 extension 只能指到分頁那個資料夾裡面，認不得的忽略。
 回答另有 `filters`（輸入框下面的篩選標籤，`section` 相同的一行、`checked` 是開著的；使用者按了送 `<id>`）
-與 `footer`（文字按鈕，接在 `lines` 最後一行的右邊，放不下就到它下面）。`lines` 顯示在列的上面（常用來說明或「沒有東西」）；`show` 請主程式在中間欄看分頁那個 repo 的一個 commit（`commit`，有 `path` 是其中一個檔案的改動）。
+與 `footer`（文字按鈕，接在 `lines` 最後一行的右邊，放不下就到它下面；`checked` 的是主要按鈕）。`lines` 顯示在列的上面（常用來說明或「沒有東西」）；`show` 請主程式在中間欄看分頁那個 repo 的一個 commit（`commit`，有 `path` 是其中一個檔案的改動）。
 
 主程式送給分頁 extension 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、文字按鈕是它們的 `id`
 （右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`（顯示成警告）。
@@ -255,14 +255,37 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 `card: true` 的列畫成一張卡片：`label` 左上角的分類、`detail` 右上角的小字、`text` 標題、`meta` 細節、`body` 內容（純文字，太長由 extension 截短，`more` 是「看全文」之類的連結，按了等於點這一列）、
 `status` 狀態那一行（顏色照 `tone`，`spin` 有轉圈）、`buttons` 畫成文字按鈕（`checked` 的是主要按鈕）。只有上面那串列（`rows`）能放卡片。
 
-列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有，資料夾與檔案的列不畫箭頭；
+列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`meter`（0～100，畫在 `detail` 前面的小長條，用來比大小或進度）、`expanded`（最前面的展開箭頭，值是展開了沒有，資料夾與檔案的列不畫箭頭；
 點這一列就是切換，由 extension 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
 `replace`、`list`、`tree`、`plus`、`refresh`、`close`、`copy`、`stop`、`undo`、`search`、`sparkles`、`case`、`regex`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
 `corner`（標題列右邊的圖示按鈕，按了送 `<id>`）、`more`（不常用的動作，收在標題列的「⋯」裡，按了送 `<id>`，`disabled` 的不列）、
-`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；多行的 `multiline` 可以加 `tall` 高一點；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`；`checked` 有值就畫成勾選框，`placeholder` 是旁邊的字，按了送 `<id>`；`note` 只是一段說明；`columns` 是並排的幾個小輸入框，打字送 `set:<那一個的 id>`）、`commands`（欄位下面並排的按鈕，第一個是主要的）、`below`（按鈕下面的欄位，用法同 `fields`）、
+`fields`（主輸入框之外的欄位，見下面的「欄位」）、`commands`（欄位下面並排的按鈕，第一個是主要的）、`below`（按鈕下面的欄位，用法同 `fields`）、
 `choose`（請主程式讓使用者從清單挑一個：`title`、`options`（`id`、`text`、`detail`、`depth`），挑了送它的 `action`＋`item`＋`input`＝挑的 `id`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`；按下去不會拿掉或蓋掉東西時帶 `safe: true`，按鈕就不是紅的）、
 `pending`（還沒做完，主程式稍後再問，搜尋邊找邊累積就這樣）與 `reload`（磁碟上的檔案被改了，中間欄重讀）。
 搜尋分頁就是用這些做的（`gui/addons/tabs/search/mod.rs`），條件存在 `state/search.json`。
+
+### 欄位
+
+`fields` 與 `below` 的每一個說要填的是哪一種內容（`kind`），主程式決定畫成什麼，所以同一種內容在每個分頁長得一樣。
+不論哪一種，值都是字串，改了送 `set:<id>`＋`input`，在文字框按 Enter 送 `submit:<id>`＋`input`，不清空。
+
+| `kind` | 畫成 | 值 |
+|---|---|---|
+| （沒寫、不認得的） | 文字框；`multiline` 是多行，加 `tall` 高一點 | 打的字 |
+| `search` | 文字框，有字時多一顆清除 | 打的字 |
+| `number` | − 數字 ＋；範圍是 `min`、`max` | 整數 |
+| `date` | 可以打字，也可以從月曆挑 | `YYYY-MM-DD`，空的是沒有 |
+| `choice` | 下拉選單，選項是 `options`（`id`、`text`、`detail`） | 選到的 `id` |
+| `choices` | 可以選好幾個的下拉選單 | 逗號隔開的 `id` |
+
+`choice` 與 `choices` 還沒有 `options` 時（例如還在讀）是文字框，所以先送欄位、讀到了再補選項就好。
+
+- `label` 是欄位上面的標題，`optional` 在旁邊寫「選填」，`placeholder` 舉例；沒有 `label` 時 `placeholder` 就是說明。
+- `value` 只在第一次打開時放進去，之後以使用者打的為準；要換掉就加 `replace`。
+- 單行的文字框可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`。
+- `checked` 有值就畫成勾選框，`placeholder` 是旁邊的字，按了送 `<id>`；`note` 只是一段說明；`columns` 是並排的幾個小輸入框，打字送 `set:<那一個的 id>`。
+
+舊版的 App 不認得 `kind`，一律畫成文字框，也不顯示 `label`；要讓舊版也看得懂，`placeholder` 就寫完整。
 
 ## 內建功能的套件
 

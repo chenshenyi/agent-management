@@ -119,6 +119,19 @@ fn removing_acceptance_leaves_the_devices_and_the_cards_already_there() {
     assert_eq!(stage.json(&["approval", "approve", id])["state"], "done");
 }
 
+/// agent 照這裡印的寫；整份清單不印，免得太長
+#[test]
+fn a_category_says_how_to_propose_it() {
+    let stage = Stage::new(Installed::Nothing);
+    let text = |arguments: &[&str]| String::from_utf8(stage.run(arguments).stdout).unwrap();
+    let github = text(&["approval", "kinds", "github"]);
+    assert!(github.contains("mr auto-merge <number>") && !github.contains("gitlab:"), "{github}");
+    assert!(text(&["approval", "kinds", "github:pr"]).contains("approval add github:pr --title <title>"));
+    assert!(!text(&["approval", "kinds"]).contains("--title"));
+    assert!(stage.json(&["approval", "kinds", "question"]).to_string().contains("approval add question:ask"));
+    stage.refuses(&["approval", "kinds", "github:nope"], 3, "No category");
+}
+
 /// 實機驗收只排隊與記結果：不需要任何模擬器工具，也不跑它們
 #[test]
 fn a_real_device_test_waits_for_the_user_and_takes_the_result() {

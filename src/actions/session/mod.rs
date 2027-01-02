@@ -29,10 +29,12 @@ pub use trust::trusted;
 use super::claude::commands;
 use super::config::config_for;
 use super::{Context, heavy};
+use crate::model::approval::usage;
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
 use crate::model::session::claude;
 use crate::model::session::queue::Queued;
+use crate::model::session::skills::SKILLS;
 use crate::model::settings::COMMANDS;
 use crate::system::claude::supports;
 use crate::system::config::Claude;
@@ -130,31 +132,33 @@ pub fn command_line(context: &Context) -> Outcome<PathBuf> {
 fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
     let root = context.local.cache().join("plugin");
     drop(fs::remove_dir_all(root.join(claude::RETIRED_SKILL)));
-    for (owner, relative, content) in claude::PLUGIN_FILES {
-        let path = root.join(relative);
-        if !owner.is_empty() && !owner.split(' ').any(|one| context.enabled(one)) {
+    let (listing, template) = claude::MANIFEST;
+    write_changed(&root.join(listing), &template.replace("{ABOUT}", tr("Skills provided by Agent Management")))?;
+    for skill in &SKILLS {
+        let path = root.join("skills").join(skill.name).join("SKILL.md");
+        if skill.owner.is_empty() || skill.owner.split(' ').any(|one| context.enabled(one)) {
+            write_changed(&path, &skill.text(&cli.to_string_lossy()))?;
+        } else {
             // 移除的功能不能留著教 agent 用它的技能
             drop(fs::remove_file(&path));
-            continue;
         }
-        let text = content
-            .tr()
-            .replace("{CLI}", &cli.to_string_lossy())
-            .replace("{ABOUT}", tr("Skills provided by Agent Management"));
-        if fs::read_to_string(&path).is_ok_and(|current| current == text) {
-            continue;
-        }
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
-        }
-        fs::write(&path, text).map_err(|error| Problem::io(tr("write"), &path, &error))?;
     }
     Ok(root)
 }
 
+fn write_changed(path: &Path, text: &str) -> Outcome {
+    if fs::read_to_string(path).is_ok_and(|current| current == text) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
+    }
+    fs::write(path, text).map_err(|error| Problem::io(tr("write"), path, &error))
+}
+
 /// 不必問使用者的指令
 fn allowed(context: &Context, directory: &Path) -> Vec<String> {
-    let mut found = Vec::new();
+    let (mut found, mut own) = (Vec::new(), Vec::new());
     if context.enabled("todo") {
         found.push("todo:*");
     }
@@ -166,6 +170,8 @@ fn allowed(context: &Context, directory: &Path) -> Vec<String> {
             "approval add:*",
             "approval resolve:*",
         ]);
+        // 這些也只做出卡片，核可前什麼都不送
+        own.extend(usage::proposing().map(|one| format!("{one}:*")));
     }
     if ["ios-simulator", "android-emulator"].into_iter().any(|one| context.enabled(one)) {
         // 開機、安裝、啟動、開視窗、關機照使用者原本的權限規則問
@@ -177,7 +183,7 @@ fn allowed(context: &Context, directory: &Path) -> Vec<String> {
     }
     let chosen = config_for(context, directory).agents.allow;
     let known = chosen.iter().filter(|one| COMMANDS.contains(&one.as_str())).map(|one| format!("{one}:*"));
-    found.into_iter().map(str::to_owned).chain(known).collect()
+    found.into_iter().map(str::to_owned).chain(own).chain(known).collect()
 }
 
 /// `directory` 裡的 agent 能不能不問就用這個指令

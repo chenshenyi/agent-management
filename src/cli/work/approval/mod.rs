@@ -14,10 +14,10 @@ use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, approval, background, inspect};
 use crate::cli::folder;
 use crate::cli::output::Output;
-use crate::model::approval::kind::{SERVICES, covers};
+use crate::model::approval::kind::{SERVICES, covers, full_name};
 use crate::model::approval::part::{Checked, Part, PartReply, Via};
 use crate::model::approval::reply::Reply;
-use crate::model::approval::{Content, Item};
+use crate::model::approval::{Content, Item, usage};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -28,8 +28,11 @@ const RUN_LINES: usize = 20;
 
 #[derive(Debug, Subcommand)]
 pub enum Approval {
-    /// List all categories
-    Kinds,
+    /// List all categories, or how to propose the ones of a service or a category
+    Kinds {
+        /// `github`, `github/pr` or `github:pr`
+        of: Option<String>,
+    },
     /// List what is waiting for approval in a folder (and below it)
     List {
         /// Also list the ones already handled
@@ -210,22 +213,28 @@ fn shown(context: &Context, item: &Item) -> Vec<String> {
 }
 
 /// 驗收被移除時不列它的分類：提了會被拒絕
-fn kinds(context: &Context, output: Output) {
+fn kinds(context: &Context, output: Output, of: Option<&str>) -> Outcome {
+    let wanted = of.map(full_name);
     let offered = SERVICES.iter().filter(|one| one.id != approval::ACCEPTANCE || context.enabled(approval::ACCEPTANCE));
-    let all = offered.flat_map(|service| {
-        service.kinds().map(move |(group, kind)| {
-            (format!("{}:{}", service.id, kind.id), service.label.tr(), group, kind.label.tr())
-        })
-    });
-    let (values, lines): (Vec<Value>, Vec<String>) = all
-        .map(|(id, service, group, label)| {
-            (
-                json!({ "id": id, "service": service, "group": group.id, "label": label }),
-                format!("{id}  {service} · {label}"),
-            )
+    let (values, lines): (Vec<Value>, Vec<String>) = offered
+        .flat_map(|service| service.kinds().map(move |(group, kind)| (service, group, kind)))
+        .filter_map(|(service, group, kind)| {
+            let id = format!("{}:{}", service.id, kind.id);
+            if wanted.as_deref().is_some_and(|one| !covers(one, &id)) {
+                return None;
+            }
+            let (name, label, usage) = (service.label.tr(), kind.label.tr(), usage::of(&id, kind));
+            // 整份清單只列名稱；問了哪一種才寫怎麼提出
+            let how = if wanted.is_some() { format!("\n    {usage}") } else { String::new() };
+            let value = json!({ "id": id, "service": name, "group": group.id, "label": label, "usage": usage });
+            Some((value, format!("{id}  {name} · {label}{how}")))
         })
         .unzip();
+    if let Some(name) = of.filter(|_| values.is_empty()) {
+        return Err(Problem::Refused(trf!("No category “{name}”; see all of them with `approval kinds`", name)));
+    }
     output.emit(&Value::Array(values), &lines);
+    Ok(())
 }
 
 fn approve(context: &Context, output: Output, id: &str) -> Outcome {
@@ -327,7 +336,7 @@ fn decide(context: &Context, output: Output, action: Approval) -> Outcome {
         Approval::Edit { id, title, body } => {
             emit(&approval::edit(context, &id, title.as_deref(), body.as_deref())?);
         }
-        Approval::Kinds
+        Approval::Kinds { .. }
         | Approval::List { .. }
         | Approval::Show { .. }
         | Approval::Image { .. }
@@ -342,7 +351,7 @@ fn decide(context: &Context, output: Output, action: Approval) -> Outcome {
 pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
     let emit = |item: &Item| output.emit(&value(context, item), &[heading(item)]);
     match action {
-        Approval::Kinds => kinds(context, output),
+        Approval::Kinds { of } => kinds(context, output, of.as_deref())?,
         Approval::List { all, kind, tag, dir } => {
             let mut found = approval::list(context, Some(&folder(dir)?))?;
             let wanted = |one: &Item| kind.iter().any(|name| covers(name, &one.kind));

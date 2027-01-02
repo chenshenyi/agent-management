@@ -4,7 +4,7 @@ pub mod claude;
 pub mod hooked;
 pub mod marks;
 pub mod queue;
-mod skills;
+pub mod skills;
 pub mod store;
 
 use std::ops::Not;

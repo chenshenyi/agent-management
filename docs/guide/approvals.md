@@ -103,8 +103,10 @@ agent 用命令列排，你也可以在核可分頁自己排：清單是空的�
 
 ## agent 怎麼知道要提出來
 
-每個啟動的 claude 都會帶一個只在那一次啟動生效的外掛，裡面有 `approval` 與 `acceptance` 技能：除非你明確叫 agent 直接做，它會先用命令列提出。
-agent 只能提出、查看與收回；核可、回答、退回、改字的命令在 Claude Code 裡執行會被拒絕，背景執行也只放行提出與查看。
+每個啟動的 claude 都會帶一個只在那一次啟動生效的外掛，裡面有 `approval` 與 `acceptance` 技能：除非你明確叫 agent 直接做，它會先用命令列提出。每一類怎麼提出寫在 `approval kinds <分類>`（例：`approval kinds github:release`），agent 不確定時自己查。
+agent 只能提出、查看與收回，做出卡片的命令（`mr edit`、`issue edit`、`release edit`、`pipeline rerun` 等）也一樣不必再問，核可前什麼都不會送；核可、回答、退回、改字的命令在 Claude Code 裡執行會被拒絕，背景執行也只放行提出與查看。
+
+技能的內文固定是英文：每個 session 都要讀，英文用的 token 最少；決定何時用的那一句照介面的語言。卡片的字照對話與讀者的語言寫。
 
 **這是防止順手做掉，不是安全邊界。** 放行了 `git push`、`gh` 之類指令的 agent 還是能自己做。
 

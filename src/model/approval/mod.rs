@@ -6,6 +6,7 @@ pub mod kind;
 pub mod part;
 pub mod reply;
 mod review;
+pub mod usage;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
