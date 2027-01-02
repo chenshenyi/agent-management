@@ -179,6 +179,9 @@ pub struct Response {
     /// 請主程式在中間欄打開另一個內建功能交的一頁，並對它做一個動作；只有內建的分頁用得到
     #[serde(skip)]
     pub page: Option<Jump>,
+    /// `page` 看的是這個資料夾的：先在側欄選到它；空的是現在選的。只有內建的分頁用得到
+    #[serde(skip)]
+    pub place: Option<PathBuf>,
     /// 請主程式在中間欄看 MR 上的一串留言；只有內建的分頁用得到
     #[serde(skip)]
     pub thread: Option<Thread>,

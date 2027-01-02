@@ -1,6 +1,8 @@
 //! 一個 repo 的 MR、issue、pipeline 要問哪一家。
 //! 通常看 remote 就知道；自架的主機名稱看不出來時兩家都有可能，使用者選過的照主機記著。
 
+pub mod imported;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -55,6 +57,30 @@ pub fn forge(context: &Context, top: &Path) -> Outcome<Forge> {
         .ok_or_else(|| Problem::Refused(tr("This repo is not on GitHub or GitLab").to_owned()))
 }
 
+/// 要問的一台主機
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Server {
+    pub forge: Forge,
+    pub host: String,
+    /// 主機名稱看不出是哪一家，使用者也沒選過：問不到不一定是錯
+    pub guessed: bool,
+}
+
+/// `repositories` 在哪幾台主機上，一台一個；移除了的那一家不算。看不出來又沒選過的先當作第一家，跟 [`forge`] 一樣
+pub fn servers(context: &Context, repositories: &[PathBuf]) -> Vec<Server> {
+    am_forge::set_gitlab_hosts(&context.config.gitlab.hosts);
+    let known: Chosen = file::load(&record(context)).unwrap_or_default();
+    let server = |host: String| {
+        let address = format!("https://{host}");
+        let usable = |one: &Forge| one.serves(Some(&address)) && context.enabled(plugins::host(*one));
+        let found: Vec<Forge> = [Forge::GitHub, Forge::GitLab].into_iter().filter(usable).collect();
+        let chosen = known.get(&host).copied().filter(|one| found.contains(one));
+        let forge = chosen.or_else(|| found.first().copied())?;
+        Some(Server { forge, guessed: found.len() > 1 && chosen.is_none(), host })
+    };
+    imported::hosts(repositories).into_iter().filter_map(server).collect()
+}
+
 /// 記下這台主機是哪一家
 ///
 /// # Errors
@@ -73,8 +99,9 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::process::Command;
+    use std::slice;
 
-    use super::{candidates, choose, forge};
+    use super::{Server, candidates, choose, forge, servers};
     use crate::actions::Context;
     use am_forge::Forge;
 
@@ -93,8 +120,11 @@ mod tests {
         git(&top, &["remote", "add", "origin", "https://code.example.com/o/r.git"]);
         assert_eq!(candidates(&context, &top).unwrap(), [Forge::GitHub, Forge::GitLab]);
         assert_eq!(forge(&context, &top).unwrap(), Forge::GitHub);
+        let server = |forge, guessed| [Server { forge, host: "code.example.com".to_owned(), guessed }];
+        assert_eq!(servers(&context, slice::from_ref(&top)), server(Forge::GitHub, true));
         choose(&context, &top, Forge::GitLab).unwrap();
         assert_eq!(forge(&context, &top).unwrap(), Forge::GitLab);
+        assert_eq!(servers(&context, slice::from_ref(&top)), server(Forge::GitLab, false));
         // 看得出是哪一家的不理會選過的
         git(&top, &["remote", "set-url", "origin", "https://github.com/o/r.git"]);
         assert_eq!(forge(&context, &top).unwrap(), Forge::GitHub);

@@ -48,6 +48,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「Release」分頁的清單，點一個在中間欄看說明與附檔 | `release list [--dir] [--site …]`、`release view <標籤>` | `[{tag, title, body, author, at, draft, prerelease, url, assets: [{name, url, size}]}]`；`view` 是其中一筆 |
 | 寫 release 時的「列出上個標籤之後的 commit」 | `release notes <標籤> [--dir] [--site …]`（標籤可以還沒建立） | `{since, notes}`（前面沒有標籤時 `since` 是 null） |
 | 發 release（視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出**） | `release create <標籤> [--title] [--body｜--body-file] [--draft] [--dir] [--site …]`（`--draft` 只有 GitHub） | `{id, kind}` |
+| 右側欄「通知匣」分頁：GitHub 的未讀通知與 GitLab 的待辦，不分 repo | `inbox list`（有一個網站問不到時，其他的照樣印，最後以失敗結束） | `[{id, repository, kind, reference, title, url, reason, at}]`；`id` 例 `github.com:123`，`kind` 是 `mr`、`issue`、`release`、`commit`、`pipeline`、`discussion`、`other`，`reason` 是網站寫的那個字 |
+| 通知匣的「在網站上標成已讀」與一次標很多則（GitLab 是把待辦標成完成） | `inbox read <代號>…`（有一個代號不對就全部不送） | `{message}` |
 | 右側欄「標籤」分頁的清單 | `tag list [--dir]` | `[{name, commit, at, subject}]` |
 | 標籤分頁的「新標籤」、右鍵「推送」「刪除本機的」「刪除 remote 上的」 | `tag create <名稱> [--from <commit>] [--message <字>] [--push] [--dir]`、`tag push <名稱>`、`tag delete <名稱> [--remote]` | `{message}` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
@@ -143,7 +145,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 304～640） | |
-| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜compare｜branches｜stashes｜history｜mr｜issue｜pipeline｜milestone｜release｜tag｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（疊在別的分頁裡的會打開那個分頁並展開它；選到的資料夾用不到時內容寫明原因） | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜compare｜branches｜stashes｜history｜mr｜issue｜pipeline｜milestone｜release｜tag｜inbox｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（疊在別的分頁裡的會打開那個分頁並展開它；選到的資料夾用不到時內容寫明原因） | |
 | 右側欄「⋯」的「選擇要露出哪些…」 | `ui tab-row <分頁> [--hide]`（`--hide` 收進「⋯」；分頁的名稱同 `ui tab`，外部 extension 用它的名稱） | |
 | 把右側欄單獨一格的標題列拖到兩個頁籤之間換順序；頁籤右鍵選單的「往左移」「往右移」「恢復預設的排法」 | `ui tab-order <分頁> --before <分頁>｜--after <分頁>`、`ui tab-order --reset`（疊放、展開收合與高度也一起恢復；名稱同 `ui tab-row`） | |
 | 右側欄的功能疊放、展開收合與高度：拖或點標題列、右鍵選單、拖兩格中間的線 | `ui pane <功能> --above <功能>｜--below <功能>｜--with <功能>｜--alone [--whole-tab]`（放到那個功能的上面、下面、它的分頁最下面，或自己一個分頁；`--whole-tab` 連同分頁裡的其他格一起）、`ui pane <功能> --collapse｜--expand`、`ui pane <功能> --share <百分比>`（在展開的幾格裡佔的高度）。名稱同 `ui tab`，外部 extension 用它的名稱 | |

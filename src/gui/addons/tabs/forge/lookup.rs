@@ -196,9 +196,13 @@ impl<T: Clone + Send + 'static, K: Clone + Eq + Hash + Send + 'static> Lookup<T,
     /// 標題右邊寫看到的是多久以前的；重查沒成功時說原因
     pub(super) fn tell(&self, key: &K, response: &mut Response) {
         response.lines.extend(self.problem(key));
-        let seen = self.lock().get(key).filter(|slot| matches!(slot.found, Some(Ok(_)))).and_then(|slot| slot.seen);
-        let seen = seen.and_then(|at| i64::try_from(at.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok());
-        response.summary = seen.map_or_else(String::new, ago);
+        response.summary = self.seen(key).map_or_else(String::new, ago);
+    }
+
+    /// 看到的是什麼時候的（Unix 秒）
+    pub(super) fn seen(&self, key: &K) -> Option<i64> {
+        let seen = self.lock().get(key).filter(|slot| matches!(slot.found, Some(Ok(_))))?.seen?;
+        i64::try_from(seen.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
     }
 
     /// 下一次問就重查，查到之前先留著舊的：真的網站要好幾秒，清掉的話整頁空白，看不出剛才做成了沒有

@@ -8,6 +8,7 @@ pub mod cache;
 pub mod cards;
 mod github;
 pub mod gitlab;
+pub mod inbox;
 pub mod pull;
 pub mod runs;
 pub mod tracker;

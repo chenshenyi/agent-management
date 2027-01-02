@@ -56,6 +56,16 @@ impl Site {
         &self.work
     }
 
+    /// 做得成，不看印了什麼
+    pub(super) fn does(&self, arguments: &[&str]) {
+        assert!(self.run(arguments).status.success(), "{arguments:?}");
+    }
+
+    /// 匯入這個 repo
+    pub(super) fn import(&self) {
+        self.does(&["root", "add", self.work.to_str().unwrap()]);
+    }
+
     /// 假工具怎麼回答
     pub(super) fn answer(&self, name: &str, value: &Value) {
         fs::write(self.root.path().join("bin").join(name), value.to_string()).unwrap();

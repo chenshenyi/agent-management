@@ -52,6 +52,11 @@ pub fn writes(tag: &str) -> Jump {
     Jump { tab: PAGE.to_owned(), action: format!("{NEW}{tag}") }
 }
 
+/// 在中間欄看 `tag` 的 release
+pub fn opens(tag: &str) -> Jump {
+    Jump { tab: PAGE.to_owned(), action: format!("{SHOW}{tag}") }
+}
+
 /// 草稿、還不是正式版；正式版不寫
 fn standing(one: &Release) -> Option<&'static str> {
     match (one.draft, one.prerelease) {
@@ -85,7 +90,7 @@ impl Plugin for Releases {
         let item = query.item.as_deref().unwrap_or_default();
         match query.action.as_deref() {
             None if !item.is_empty() => {
-                response.page = Some(Jump { tab: PAGE.to_owned(), action: format!("{SHOW}{item}") });
+                response.page = Some(opens(item));
             }
             Some("new") => response.page = Some(writes("")),
             Some("web") => {

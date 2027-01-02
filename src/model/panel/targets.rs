@@ -35,6 +35,8 @@ pub enum Tab {
     Approval,
     #[value(help = tr("MRs of the repo, on GitHub or GitLab"))]
     Mr,
+    #[value(help = tr("Notifications waiting for you on GitHub and GitLab, of all repos"))]
+    Inbox,
     Issue,
     Pipeline,
     Milestone,
@@ -77,6 +79,7 @@ impl Tab {
             Self::Memory => "memory",
             Self::Approval => "approval",
             Self::Mr | Self::Github | Self::Gitlab => "mr",
+            Self::Inbox => "inbox",
             Self::Issue => "issue",
             Self::Pipeline => "pipeline",
             Self::Milestone => "milestone",

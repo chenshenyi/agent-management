@@ -1,6 +1,7 @@
 //! `mr`（`github`、`gitlab` 是指定哪一家的同一組）、`issue`、`milestone`、`release`、`pipeline`、`tag`：
 //! 跟右側欄的分頁、側欄卡片查同一份資料。
 
+mod inbox;
 mod issue;
 mod milestone;
 mod pipeline;
@@ -43,6 +44,9 @@ pub enum Hosted {
     /// MRs of the repo, on GitHub or GitLab
     #[command(subcommand)]
     Mr(Host),
+    /// Notifications waiting for you on GitHub and GitLab, of all repos
+    #[command(subcommand)]
+    Inbox(inbox::Inbox),
     /// Issues of the repo
     #[command(subcommand)]
     Issue(issue::Issue),
@@ -74,6 +78,7 @@ pub fn hosted(context: &Context, output: Output, action: Hosted) -> Outcome {
         Hosted::Mr(action) => run(context, output, None, action),
         Hosted::Github(action) => run(context, output, Some(Forge::GitHub), action),
         Hosted::Gitlab(action) => run(context, output, Some(Forge::GitLab), action),
+        Hosted::Inbox(action) => inbox::run(context, output, action),
         Hosted::Issue(action) => issue::run(context, output, action),
         Hosted::Milestone(action) => milestone::run(context, output, action),
         Hosted::Release(action) => release::run(context, output, action),

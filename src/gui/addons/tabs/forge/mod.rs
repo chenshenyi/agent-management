@@ -2,6 +2,7 @@
 //! 這裡是共用的部分：問哪一家、怎麼畫。連網查的東西在背景查好記著（[`lookup`]），分頁先畫手上有的。
 
 mod cards;
+pub mod inbox;
 pub mod issue;
 mod lookup;
 pub mod milestone;

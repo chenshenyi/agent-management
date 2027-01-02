@@ -107,6 +107,24 @@ const RELEASE: Plugin = plugin(
     ],
 );
 
+const INBOX: Plugin = plugin(
+    "inbox",
+    msg("Inbox"),
+    msg(
+        "Unread notifications on GitHub and pending to-dos on GitLab, of every repo on the sites your imported repos use: open them here and mark them as read",
+    ),
+    &[msg("Right sidebar"), msg("Network")],
+    &[
+        "crates/features/forge/src/inbox/mod.rs",
+        "crates/features/forge/src/inbox/github.rs",
+        "crates/features/forge/src/inbox/gitlab.rs",
+        "src/actions/remote/inbox.rs",
+        "src/cli/work/forge/inbox.rs",
+        "src/gui/addons/tabs/forge/inbox/mod.rs",
+        "src/gui/addons/tabs/forge/inbox/rows.rs",
+    ],
+);
+
 const TAG: Plugin = plugin(
     "tag",
     msg("Tags"),

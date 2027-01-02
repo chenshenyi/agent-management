@@ -106,7 +106,7 @@ pub fn read(directory: &Path, forge: Forge, entry: &Entry) -> Result<(), String>
 }
 
 /// 數字的代號，轉成文字
-pub(super) fn number(value: &Value, key: &str) -> String {
+pub(crate) fn number(value: &Value, key: &str) -> String {
     let found = value.get(key);
     found.and_then(Value::as_u64).map_or_else(|| text(value, key), |number| number.to_string())
 }

@@ -121,7 +121,7 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 點一個 MR、issue 或 release，就在中間欄打開整頁：說明、對話、reviewer、標籤與檢查都在一起，直接回覆、標成解決、改說明，不必開網頁。
 
-這個 repo 要處理的 MR（等你 review、未讀、要修改的）集中列在一起。MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出；自己寫過的留言也能改。
+這個 repo 要處理的 MR（等你 review、未讀、要修改的）集中列在一起；全部 repo 的通知與待辦在[通知匣](docs/guide/attention.md#通知匣)一次看完。MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出；自己寫過的留言也能改。
 
 看完就在這裡核准、要求修改、合併（選 merge commit、squash 或 rebase，要不要刪掉分支），合併過的可以 cherry-pick 或還原到目前分支；pipeline 看得到 log，也能重跑。
 

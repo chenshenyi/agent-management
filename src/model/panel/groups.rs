@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub type Groups = Vec<Vec<String>>;
 
 /// 內建的功能照預設的排法：同一組的疊在同一個分頁，名稱與圖示是第一個的
-pub const USUAL: [&[&str]; 17] = [
+pub const USUAL: [&[&str]; 18] = [
     &["files"],
     &["search"],
     &["git", "compare", "branches", "stashes", "history"],
@@ -16,6 +16,7 @@ pub const USUAL: [&[&str]; 17] = [
     &["milestone"],
     &["release"],
     &["tag"],
+    &["inbox"],
     &["todo"],
     &["quick"],
     &["heavy"],
@@ -27,7 +28,8 @@ pub const USUAL: [&[&str]; 17] = [
 ];
 
 /// 跟別的疊在一起時預設收著、只露出標題的功能。連網的收著就不查，點開才查
-const CLOSED: [&str; 9] = ["compare", "branches", "stashes", "mr", "issue", "pipeline", "milestone", "release", "tag"];
+const CLOSED: [&str; 10] =
+    ["compare", "branches", "stashes", "mr", "issue", "pipeline", "milestone", "release", "tag", "inbox"];
 
 /// 疊在一起時各佔多少高度：只看彼此的比例
 const WEIGHTS: [(&str, u16); 5] =

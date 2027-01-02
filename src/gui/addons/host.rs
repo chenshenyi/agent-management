@@ -10,6 +10,7 @@ use super::tabs::changes::Changes;
 use super::tabs::cleanup::Cleanup;
 use super::tabs::devices::Devices;
 use super::tabs::files::Files;
+use super::tabs::forge::inbox::Inbox;
 use super::tabs::forge::issue::page::PAGE as ISSUE_PAGE;
 use super::tabs::forge::milestone::Milestones;
 use super::tabs::forge::mr::page::PAGE;
@@ -81,7 +82,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id，Git 的另外四個功能各有自己的名稱
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 26]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 27]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -111,6 +112,7 @@ impl Builtins {
             ("release", Arc::new(Mutex::new(releases)), none),
             (RELEASE_PAGE, Arc::new(Mutex::new(release_page)), none),
             ("tag", Arc::new(Mutex::new(Tags::new(context.clone()))), none),
+            ("inbox", Arc::new(Mutex::new(Inbox::new(context.clone()))), none),
             ("git", Arc::new(Mutex::new(changes)), none),
             ("compare", Arc::new(Mutex::new(compare)), none),
             ("branches", Arc::new(Mutex::new(branches)), none),

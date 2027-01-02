@@ -15,12 +15,13 @@ use am_core::trf;
 pub type Choices = BTreeMap<String, bool>;
 
 /// 預設收進「⋯」的內建功能。其他內建的與自己裝的都露出來
-const TUCKED: [&str; 16] = [
+const TUCKED: [&str; 17] = [
     "issue",
     "pipeline",
     "milestone",
     "release",
     "tag",
+    "inbox",
     "quick",
     "heavy",
     "cleanup",
@@ -59,6 +60,7 @@ impl Feature {
             "milestone" => tr("Milestones"),
             "release" => tr("Releases"),
             "tag" => tr("Tags"),
+            "inbox" => tr("Inbox"),
             "todo" => tr("To-do"),
             "quick" => tr_in("tab", "Commands"),
             "heavy" => tr_in("tab", "Queue"),
@@ -210,6 +212,7 @@ mod tests {
             "milestone",
             "release",
             "tag",
+            "inbox",
             "quick",
             "heavy",
             "cleanup",

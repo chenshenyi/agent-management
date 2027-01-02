@@ -281,7 +281,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 | 內建的 | 為什麼留著 |
 |---|---|
 | 待辦、佇列、快速指令、等待核可、驗收、裝置 | agent 的技能與命令列靠它們，session 也會用到 |
-| GitHub、GitLab、MR、issue、pipeline、里程碑、MR review、AI review、逐行意見 | 沙箱看不到 `gh` 的登入（`.config/gh`），彼此與核可也共用同一份程式 |
+| GitHub、GitLab、MR、issue、pipeline、里程碑、通知匣、MR review、AI review、逐行意見 | 沙箱看不到 `gh` 的登入（`.config/gh`），彼此與核可也共用同一份程式 |
 | CLAUDE.md 與記憶、用量、Claude Code 管理、歷史對話、搜尋對話 | 沙箱看不到 `~/.claude` |
 | 搜尋與取代、文件、Git、標籤、改動快照 | 要寫 `.git` 或沙箱保護的檔案，也跟中間欄的檔案與 diff 連動 |
 | CSV、資料庫、Markdown、檔案檢視、文字編輯、網頁、終端機，與對話頁上的功能 | 有自己的畫面，協定還沒有中間欄 |

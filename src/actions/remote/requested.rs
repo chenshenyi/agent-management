@@ -3,11 +3,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::hosting::imported;
 use super::review::PLUGIN;
 use crate::actions::{Context, plugins, worktree};
 use crate::model::approval::{Item, kind};
@@ -16,7 +17,6 @@ use am_core::problem::{Outcome, Problem};
 use am_forge::Forge;
 use am_forge::address::{self, Address};
 use am_forge::pull::{self, Requested};
-use am_git::remote::web_address;
 use am_git::request::remote_of;
 
 /// 平常多久查一次，與總覽開著時多久查一次（秒）
@@ -111,44 +111,15 @@ pub fn list(context: &Context) -> Outcome<Vec<(String, Asked)>> {
     Ok(saved.requests.into_iter().filter(|(key, one)| on(key) && there(one)).collect())
 }
 
-/// `repository` 是不是 `web` 這個 repo，是的話用哪個 remote。先看設定檔提不提到它的名稱，不必每個 repo 都跑好幾次 git
-fn matches(repository: &Path, name: &str, web: &str) -> Option<String> {
-    let config = fs::read_to_string(repository.join(".git/config")).map(|text| text.to_lowercase());
-    if config.is_ok_and(|text| !text.contains(&name.to_lowercase())) {
-        return None;
-    }
-    remote_of(repository, web)
-}
-
-/// 匯入的 repo 裡是它的那一個；有好幾份時用 `origin` 就是它的，再不然第一個
-fn locate(one: &Requested, repositories: &[PathBuf]) -> Option<PathBuf> {
-    let web = one.address.web();
-    let known = repositories.iter().filter_map(|path| Some((path, matches(path, one.address.name(), &web)?)));
-    known.min_by_key(|(_, remote)| remote != "origin").map(|(path, _)| path.clone())
-}
-
-/// 匯入的 repo 用到的、可能是 GitLab 的主機。只讀設定檔：repo 很多時不必每個都跑 git
-fn gitlab_hosts(repositories: &[PathBuf]) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    for repository in repositories {
-        let config = fs::read_to_string(repository.join(".git/config")).unwrap_or_default();
-        let addresses = config.lines().filter_map(|line| line.trim().strip_prefix("url")?.trim().strip_prefix('='));
-        let hosts = addresses.filter_map(web_address).filter(|web| Forge::GitLab.serves(Some(web)));
-        found.extend(hosts.filter_map(|web| web.split('/').nth(2).map(str::to_lowercase)));
-    }
-    // ssh 設定裡取的別名不是主機
-    found.retain(|host| host.contains('.'));
-    found
-}
-
 /// 問網站現在有哪些並記下來。問不到的那一台照舊：不知道有沒有，不是沒有。要連網，在背景執行緒叫
 pub fn check(context: &Context) -> Outcome {
     for id in ["attention", PLUGIN] {
         plugins::require(context, id)?;
     }
     let repositories = worktree::all_repositories(context)?;
-    let hosts =
-        if context.enabled(plugins::host(Forge::GitLab)) { gitlab_hosts(&repositories) } else { BTreeSet::new() };
+    let mut hosts =
+        if context.enabled(plugins::host(Forge::GitLab)) { imported::hosts(&repositories) } else { BTreeSet::new() };
+    hosts.retain(|host| Forge::GitLab.serves(Some(&format!("https://{host}"))));
     let on_github = context.enabled(plugins::host(Forge::GitHub)).then(|| (Forge::GitHub, String::new()));
     let asked = on_github.into_iter().chain(hosts.into_iter().map(|host| (Forge::GitLab, host)));
     let (mut found, mut answered, mut failure) = (Vec::new(), Vec::new(), None);
@@ -168,7 +139,10 @@ pub fn check(context: &Context) -> Outcome {
             |reason| Err(Problem::Fatal(reason)),
         );
     }
-    let known = found.into_iter().filter_map(|one| locate(&one, &repositories).map(|place| (one, place))).collect();
+    let known = found
+        .into_iter()
+        .filter_map(|one| imported::locate(&one.address.web(), &repositories).map(|place| (one, place)))
+        .collect();
     let heard = |one: &Address| {
         answered.iter().any(|(forge, host)| *forge == one.forge && (*forge == Forge::GitHub || *host == one.host))
     };

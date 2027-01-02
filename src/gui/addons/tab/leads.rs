@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use super::{inside, jump};
+use crate::gui::main::events::{self, DIRECTORY_PREFIX};
 use crate::gui::{Gui, inspector};
 use am_plugin::Response;
 
@@ -39,6 +40,10 @@ pub(super) fn follow(gui: &Gui, directory: Option<PathBuf>, found: Response) {
         inspector::show_thread(gui, thread);
     }
     if let Some(next) = found.page {
+        // 別的 repo 的：先選到它，頁才會看著它
+        if let Some(place) = found.place {
+            events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", place.display()));
+        }
         inspector::show_page(gui, &next.tab, next.action);
     }
     if let Some(next) = found.jump {
