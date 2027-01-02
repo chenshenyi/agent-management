@@ -13,7 +13,7 @@ use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
-use am_plugin::{Action, Confirm, Field, Query, Response, TabRow};
+use am_plugin::{Action, Choice, Confirm, Field, Kind, Query, Response, TabRow};
 
 /// 打開來寫：後面是要合併的分支
 pub(in super::super) const NEW: &str = "new:";
@@ -28,6 +28,8 @@ struct Draft {
     base: String,
     body: String,
     keep: bool,
+    /// 可以合併進去的：抓下來過的遠端分支
+    bases: Vec<String>,
     /// 會有哪些 commit，新的在前；打開與換目標分支時看一次
     commits: Vec<String>,
     /// 現在為什麼還不能開
@@ -41,7 +43,9 @@ impl Draft {
     fn first(context: &Context, place: &Place) -> Self {
         let (top, _, branch) = place;
         let base = remote::base(top, branch).map_or_default(|(_, name)| name);
-        let mut draft = Self { base, body: remote::template(top).unwrap_or_default(), ..Self::default() };
+        let mut bases = am_git::remote_branches(top, "origin").unwrap_or_default();
+        bases.retain(|one| one != branch);
+        let mut draft = Self { base, bases, body: remote::template(top).unwrap_or_default(), ..Self::default() };
         draft.look(context, place);
         if let [only] = draft.commits.as_slice() {
             draft.title.clone_from(only);
@@ -86,9 +90,10 @@ impl Draft {
         response.lines.push(format!("{branch} → {}", self.base));
         response.lines.extend(Some(self.problem.clone()).filter(|said| !said.is_empty()));
         response.fields = vec![
-            Field::text(&self.field("title"), tr("Title"), &self.title),
-            Field::text(&self.field("base"), tr("Branch to merge into"), &self.base),
-            Field { checked: Some(self.keep), ..Field::text("keep", tr("Open it as a draft"), "") },
+            Field::named(Kind::Text, &self.field("title"), tr("Title"), &self.title),
+            Field::named(Kind::Choice, &self.field("base"), tr("Branch to merge into"), &self.base)
+                .options(self.bases.iter().map(|one| Choice::named(one)).collect()),
+            Field::check("keep", tr("Open it as a draft"), self.keep),
         ];
         let buttons = vec![
             Action::new("open-ask", tr("Open MR…")).checked(true),

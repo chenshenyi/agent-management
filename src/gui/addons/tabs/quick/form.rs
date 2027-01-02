@@ -1,4 +1,4 @@
-//! 新增與編輯快速指令的表單：由上到下是種類（標籤）、勾選框、輸入框、排程、按鈕。
+//! 新增與編輯快速指令的表單：由上到下是種類（標籤）、名稱與內容、這一種才有的、排程、按鈕。
 
 use std::iter;
 use std::path::{Path, PathBuf};
@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use crate::model::background::{Limits, Notify};
 use crate::model::quick::schedule::{Schedule, duration_text, parse_duration};
 use crate::model::quick::{Definition, Job, Quick, Ticked};
-use crate::model::session::Receiver;
+use crate::model::session::{Receiver, Session};
 use am_core::locale::{Msg, msg_in, tr};
 use am_core::trf;
-use am_plugin::{Action, Field, Response};
+use am_plugin::{Action, Choice, Field, Kind as Input, Response};
 use jiff::ZonedDateTime;
 use std::time::Duration;
 
@@ -20,6 +20,31 @@ enum Kind {
     Background,
     Prompt,
 }
+
+/// 什麼時候自己跑
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum When {
+    #[default]
+    Asked,
+    /// 固定的時間（cron）
+    Times,
+    /// 每隔一段時間
+    Every,
+}
+
+impl When {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Asked => "asked",
+            Self::Times => "times",
+            Self::Every => "every",
+        }
+    }
+}
+
+/// 「送到哪裡」的前兩個選項，其他的是 session 的代號；跟命令列的寫法一樣
+const NEW: &str = "new";
+const TOP: &str = "top";
 
 /// cron 的五欄：代號、標題
 const CRON: [(&str, Msg); 5] = [
@@ -46,10 +71,8 @@ pub struct Form {
     timeout: String,
     retries: String,
     ticked: Ticked,
-    scheduled: bool,
+    when: When,
     cron: [String; 5],
-    /// 每隔一段時間，不是在固定的時間
-    repeats: bool,
     interval: String,
     catch_up: bool,
     /// 排程前的檢查指令
@@ -57,14 +80,7 @@ pub struct Form {
     /// 視窗關著時也跑（存好之後要核可）；沒有核可這個功能時不問
     pub launch: Option<bool>,
     /// 固定送給哪個 session
-    pub to: Option<Chosen>,
-}
-
-/// 挑好的 session
-#[derive(Debug, Clone)]
-pub struct Chosen {
-    pub id: String,
-    pub title: String,
+    to: Option<String>,
 }
 
 impl Default for Form {
@@ -78,10 +94,9 @@ impl Default for Form {
             timeout: String::new(),
             retries: String::new(),
             ticked: Ticked::default(),
-            scheduled: false,
+            when: When::default(),
             // 每天早上九點，改起來比五個星號清楚
             cron: ["0", "9", "*", "*", "*"].map(str::to_owned),
-            repeats: false,
             interval: String::new(),
             catch_up: false,
             only_if: String::new(),
@@ -92,11 +107,7 @@ impl Default for Form {
 }
 
 fn check(id: &str, title: &str, checked: bool) -> Field {
-    Field { checked: Some(checked), ..input(&format!("form:{id}"), title, "") }
-}
-
-fn input(id: &str, placeholder: &str, value: &str) -> Field {
-    Field { id: id.to_owned(), placeholder: placeholder.to_owned(), value: value.to_owned(), ..Field::default() }
+    Field::check(&format!("form:{id}"), title, checked)
 }
 
 impl Form {
@@ -105,8 +116,7 @@ impl Form {
         Self { ticked, ..Self::default() }
     }
 
-    /// `title` 查出 session 的標題
-    pub fn edit(one: &Quick, title: impl Fn(&str) -> String) -> Self {
+    pub fn edit(one: &Quick) -> Self {
         let definition = &one.definition;
         let mut form = Self {
             id: Some(one.id.clone()),
@@ -129,18 +139,20 @@ impl Form {
             Job::Prompt { session, .. } => {
                 form.kind = Kind::Prompt;
                 if let Receiver::Id(id) = session {
-                    form.to = Some(Chosen { id: id.clone(), title: title(id) });
+                    form.to = Some(id.clone());
                 }
             }
         }
-        form.scheduled = definition.schedule.is_some();
         match &definition.schedule {
             None => {}
             Some(every @ Schedule::Every { .. }) => {
-                form.repeats = true;
+                form.when = When::Every;
                 form.interval = every.to_string();
             }
-            Some(Schedule::Cron(cron)) => form.cron.clone_from(&cron.fields),
+            Some(Schedule::Cron(cron)) => {
+                form.when = When::Times;
+                form.cron.clone_from(&cron.fields);
+            }
         }
         form
     }
@@ -149,7 +161,7 @@ impl Form {
         self.id.as_deref()
     }
 
-    /// 輸入框的字；不認得的欄位回傳 `false`
+    /// 輸入框的字或選到的；不認得的欄位回傳 `false`
     pub fn set(&mut self, field: &str, value: String) -> bool {
         let target = match field {
             "name" => &mut self.name,
@@ -158,6 +170,15 @@ impl Form {
             "retries" => &mut self.retries,
             "interval" => &mut self.interval,
             "only-if" => &mut self.only_if,
+            "when" => {
+                self.when = [When::Times, When::Every].into_iter().find(|one| one.name() == value).unwrap_or_default();
+                return true;
+            }
+            "to" => {
+                self.ticked.reuse = value == TOP;
+                self.to = Some(value).filter(|one| one != TOP && one != NEW);
+                return true;
+            }
             _ => {
                 let at = CRON.iter().position(|(id, _)| *id == field);
                 let Some(column) = at.and_then(|at| self.cron.get_mut(at)) else {
@@ -185,9 +206,6 @@ impl Form {
             "parallel" => &mut self.ticked.parallel,
             "notify" => &mut self.ticked.notify,
             "queue" => &mut self.ticked.queue,
-            "reuse" => &mut self.ticked.reuse,
-            "schedule" => &mut self.scheduled,
-            "repeats" => &mut self.repeats,
             "catch-up" => &mut self.catch_up,
             "launch" => self.launch.get_or_insert_default(),
             _ => return false,
@@ -197,10 +215,10 @@ impl Form {
     }
 
     fn schedule(&self) -> Result<Option<Schedule>, String> {
-        if !self.scheduled {
+        if self.when == When::Asked {
             return Ok(None);
         }
-        if self.repeats {
+        if self.when == When::Every {
             // 只收一段時間：`09:00` 與五欄的寫法是另一種
             parse_duration(&self.interval.trim().to_lowercase())?;
             return Schedule::parse(&self.interval).map(Some);
@@ -236,7 +254,7 @@ impl Form {
             }
             Kind::Prompt => {
                 let session = match &self.to {
-                    Some(chosen) => Receiver::Id(chosen.id.clone()),
+                    Some(chosen) => Receiver::Id(chosen.clone()),
                     None if self.ticked.reuse => Receiver::Top,
                     None => Receiver::New,
                 };
@@ -249,7 +267,7 @@ impl Form {
             job,
             schedule: self.schedule()?,
             catch_up: self.catch_up,
-            only_if: if self.scheduled { self.only_if.clone() } else { String::new() },
+            only_if: if self.when == When::Asked { String::new() } else { self.only_if.clone() },
         })
     }
 
@@ -269,38 +287,55 @@ impl Form {
         kinds.map(chip).into()
     }
 
-    fn checks(&self) -> Vec<Field> {
-        let Ticked { close, parallel, notify, queue, reuse } = self.ticked;
+    /// 送到哪裡：每次新的、開著的那一個，或固定的一個
+    fn receiver(&self, sessions: &[Session]) -> Field {
+        let option = |id: &str, text: &str, detail: String| Choice {
+            id: id.to_owned(),
+            text: text.to_owned(),
+            detail,
+            depth: 0,
+        };
+        let mut options = vec![
+            option(NEW, tr("A new session each time"), String::new()),
+            option(TOP, tr("One that is already open, or a new one"), String::new()),
+        ];
+        options.extend(sessions.iter().map(|one| {
+            let folder = one.directory.file_name().unwrap_or_default().to_string_lossy();
+            option(&one.id, &one.title, folder.into_owned())
+        }));
+        let value = self.to.as_deref().unwrap_or(if self.ticked.reuse { TOP } else { NEW });
+        Field::named(Input::Choice, "to", tr("Send it to"), value).options(options)
+    }
+
+    /// 這一種執行方式才有的
+    fn own(&self, sessions: &[Session]) -> Vec<Field> {
+        let Ticked { close, parallel, notify, queue, .. } = self.ticked;
         match self.kind {
             Kind::Terminal => vec![check("close", tr("Close terminal on success"), close)],
             Kind::Background => vec![
+                Field::named(Input::Text, "timeout", tr("Time limit"), &self.timeout).optional().example("10m"),
+                Field {
+                    min: Some(0),
+                    max: Some(i32::from(u8::MAX)),
+                    ..Field::named(Input::Number, "retries", tr("Retries on failure"), &self.retries)
+                },
                 check("parallel", tr("Allow several at once"), parallel),
                 check("notify", tr("Notify on failure"), notify),
                 check("queue", tr("Wait in line (heavy command)"), queue),
             ],
-            Kind::Prompt if let Some(chosen) = &self.to => {
-                vec![check("to", &trf!("Always send it to “{title}”", title = chosen.title), true)]
-            }
-            Kind::Prompt => vec![
-                check("reuse", tr("Prefer a session that is already open"), reuse),
-                check("to", tr("Always send it to one session…"), false),
-            ],
+            Kind::Prompt => vec![self.receiver(sessions)],
         }
     }
 
-    fn fields(&self) -> Vec<Field> {
-        let text = if self.kind == Kind::Prompt { tr("What to tell the agent") } else { tr("Command to run") };
-        let mut found = self.checks();
-        found.extend([
-            input("name", tr("Name (first line of the content if empty)"), &self.name),
-            Field { multiline: true, ..input("text", text, &self.text) },
-        ]);
-        if self.kind == Kind::Background {
-            found.extend([
-                input("timeout", tr("Timeout (e.g. 10m; no limit if empty)"), &self.timeout),
-                input("retries", tr("Retries on failure (none if empty)"), &self.retries),
-            ]);
-        }
+    fn fields(&self, sessions: &[Session]) -> Vec<Field> {
+        let text = if self.kind == Kind::Prompt { tr("What to tell the agent") } else { tr("Command") };
+        let mut found = vec![
+            Field::named(Input::Text, "name", tr("Name"), &self.name)
+                .optional()
+                .example(tr("The first line of the content if empty")),
+            Field::named(Input::Text, "text", text, &self.text).lines(false),
+        ];
+        found.extend(self.own(sessions));
         found.extend(self.schedule_fields());
         found
     }
@@ -318,37 +353,47 @@ impl Form {
     }
 
     fn schedule_fields(&self) -> Vec<Field> {
-        let mut found = vec![check("schedule", tr("Run on a schedule"), self.scheduled)];
-        if self.scheduled {
-            found.push(check("repeats", tr("Repeat after a length of time"), self.repeats));
-            let columns = CRON.iter().zip(&self.cron).map(|((id, title), value)| input(id, title.tr(), value));
-            let note = |id: &str, text: &str| Field { note: true, ..input(id, text, "") };
-            let preview = note("preview", &self.preview(&ZonedDateTime::now()));
-            if self.repeats {
-                found.extend([input("interval", tr("How long, such as 30m or 2h"), &self.interval), preview]);
-            } else {
-                let syntax = tr("* any, */15 every 15, 1-5 a range, 1,3 several. Week: 0 is Sunday, 1 is Monday.");
-                found.extend([
-                    Field { id: "cron".to_owned(), columns: columns.collect(), ..Field::default() },
-                    preview,
-                    note("syntax", syntax),
-                ]);
-            }
-            let launch = |on| check("launch", tr("Also run while the window is closed (you approve it first)"), on);
-            found.extend(self.launch.map(launch));
+        let option = |when: When, text: &str| Choice { text: text.to_owned(), ..Choice::named(when.name()) };
+        let options = vec![
+            option(When::Asked, tr("Only when you run it")),
+            option(When::Times, tr("At set times")),
+            option(When::Every, tr("Again and again after a while")),
+        ];
+        let mut found = vec![Field::named(Input::Choice, "when", tr("Schedule"), self.when.name()).options(options)];
+        if self.when == When::Asked {
+            return found;
+        }
+        let note = |id: &str, text: &str| Field { note: true, ..Field::text(id, text, "") };
+        let preview = note("preview", &self.preview(&ZonedDateTime::now()));
+        if self.when == When::Every {
+            let interval = Field::named(Input::Text, "interval", tr("How long in between"), &self.interval);
+            found.extend([interval.example("30m, 2h"), preview]);
+        } else {
+            let columns = CRON.iter().zip(&self.cron).map(|((id, title), value)| Field::text(id, title.tr(), value));
+            let syntax = tr("* any, */15 every 15, 1-5 a range, 1,3 several. Week: 0 is Sunday, 1 is Monday.");
             found.extend([
-                check("catch-up", tr("Catch up once if missed"), self.catch_up),
-                input("only-if", tr("Check first: skip unless this command succeeds"), &self.only_if),
+                Field { id: "cron".to_owned(), columns: columns.collect(), ..Field::default() },
+                preview,
+                note("syntax", syntax),
             ]);
         }
+        let launch = |on| check("launch", tr("Also run while the window is closed (you approve it first)"), on);
+        found.extend(self.launch.map(launch));
+        found.extend([
+            check("catch-up", tr("Catch up once if missed"), self.catch_up),
+            Field::named(Input::Text, "only-if", tr("Check first"), &self.only_if)
+                .optional()
+                .example(tr("Skip unless this command succeeds")),
+        ]);
         found
     }
 
-    pub fn show(&self, message: String) -> Response {
+    /// `sessions` 是可以固定送過去的
+    pub fn show(&self, sessions: &[Session], message: String) -> Response {
         let save = if self.id.is_some() { tr("Save") } else { tr("Add") };
         Response {
             filters: self.kinds(),
-            fields: self.fields(),
+            fields: self.fields(sessions),
             commands: vec![Action::new("save", save), Action::new("cancel", tr("Cancel"))],
             message,
             ..Response::default()

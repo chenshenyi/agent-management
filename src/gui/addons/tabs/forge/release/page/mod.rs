@@ -17,7 +17,7 @@ use crate::actions::remote::tracker::{Change, Onto};
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
-use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Action, Confirm, Field, Kind, Method, Plugin, Query, Response, TabRow};
 use one::Sheet;
 
 /// 這個功能的代號；不在側欄的任何分頁裡
@@ -75,12 +75,14 @@ impl Draft {
     fn form(&self, forge: Forge, response: &mut Response) {
         tr("New release").clone_into(&mut response.summary);
         response.fields = vec![
-            Field::text(&self.field("tag"), tr("Tag, such as v1.2.0"), &self.tag),
-            Field::text(&self.field("title"), tr("Title (the tag when empty)"), &self.title),
+            Field::named(Kind::Text, &self.field("tag"), tr("Tag"), &self.tag).example("v1.2.0"),
+            Field::named(Kind::Text, &self.field("title"), tr("Title"), &self.title)
+                .optional()
+                .example(tr("The tag when empty")),
         ];
         if forge == Forge::GitHub {
             let hint = tr("Save it as a draft that is not public yet");
-            response.fields.push(Field { checked: Some(self.keep), ..Field::text("keep", hint, "") });
+            response.fields.push(Field::check("keep", hint, self.keep));
         }
         let label = if self.keep { tr("Save draft…") } else { tr("Publish…") };
         let buttons = vec![

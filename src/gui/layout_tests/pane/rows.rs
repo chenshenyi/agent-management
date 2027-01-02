@@ -1,17 +1,15 @@
-//! 分頁的列與說明那一行：按鈕靠右對齊、放不下時換行，與佇列「一次最多幾個」的小框。
+//! 分頁的列與說明那一行：按鈕靠右對齊、放不下時換行。
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use am_plugin::{Action, Field, Method, Plugin as _, Query, Response, TabRow};
+use am_plugin::{Action, Field, Response, TabRow};
 use i_slint_backend_testing::ElementHandle;
-use slint::platform::{Key, WindowEvent, update_timers_and_animations};
-use slint::{ComponentHandle as _, SharedString};
+use slint::ComponentHandle as _;
+use slint::platform::update_timers_and_animations;
 
 use super::{fields, give};
-use crate::actions::Context;
-use crate::gui::addons::tabs::heavy::Queue;
-use crate::gui::layout_tests::find::{center, click, named, right_click};
+use crate::gui::layout_tests::find::{center, click, right_click};
 use crate::gui::layout_tests::window;
 use crate::gui::ui::{AppWindow, Inspector};
 
@@ -79,35 +77,6 @@ fn the_actions_sit_beside_the_line_they_belong_to_or_right_under_it() {
     // 說明太長：按鈕在它下面，靠左
     let (start, _, below, _) = show(&"a very long explanation ".repeat(8));
     assert!((below.0 - start.x).abs() < 1.0 && below.1 > pause.1 + 20.0, "{below:?} {pause:?}");
-}
-
-#[test]
-fn how_many_at_a_time_is_only_sent_once_it_is_typed() {
-    let window = pane(304.0);
-    let root = tempfile::tempdir().unwrap();
-    let mut queue = Queue::new(Context::at(root.path()));
-    let mut found = queue.call(Method::Tab, &Query::default()).unwrap();
-    let inspector = window.global::<Inspector<'_>>();
-    give(&window, &mut found);
-    fields(&window, found.fields.clone(), Vec::new(), true);
-    let sent = Rc::new(RefCell::new(Vec::new()));
-    let record = Rc::clone(&sent);
-    inspector.on_external_field(move |_, id, text, done| record.borrow_mut().push(format!("{id} {text} {done}")));
-    let field = || named(&window, "TextField", "At most this many at a time").remove(0);
-    let press = |key: SharedString| window.window().dispatch_event(WindowEvent::KeyPressed { text: key });
-    click(&window, center(&field()));
-    press(Key::Backspace.into());
-    press(Key::Delete.into());
-    for key in ["1", "2"] {
-        press(key.into());
-    }
-    assert_eq!(*sent.borrow(), Vec::<String>::new());
-    press(Key::Return.into());
-    assert_eq!(*sent.borrow(), ["parallel 12 true"]);
-    // 沒收下：框裡回到原本的數字
-    fields(&window, found.fields, Vec::new(), false);
-    update_timers_and_animations();
-    assert_eq!(field().accessible_value().unwrap(), "1");
 }
 
 #[test]

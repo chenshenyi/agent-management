@@ -19,6 +19,7 @@ mod drop;
 #[cfg(test)]
 mod flow_tests;
 mod highlight;
+mod inputs;
 mod inspector;
 mod keys;
 #[cfg(test)]

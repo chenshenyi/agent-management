@@ -7,7 +7,7 @@ use crate::model::approval::Content;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trf;
-use am_plugin::{Action, Field, Response};
+use am_plugin::{Action, Field, Kind, Response};
 
 pub(super) enum Form {
     Edit {
@@ -59,10 +59,10 @@ impl Form {
     }
 
     pub(super) fn response(&self, message: String) -> Response {
-        let field = |id: &str, placeholder: &str, value: &str, tall| Field {
+        let field = |id: &str, label: &str, value: &str, tall| Field {
             multiline: tall,
             tall,
-            ..Field::text(id, placeholder, value)
+            ..Field::named(Kind::Text, id, label, value)
         };
         let (heading, submit, fields) = match self {
             Self::Edit { title, body, inward, .. } => (
@@ -85,7 +85,7 @@ impl Form {
                     trf!("Send back “{title}”. No session proposed it, so a reason is only kept on the card.", title)
                 },
                 tr("Send back"),
-                vec![field("reason", tr("Reason (optional)"), reason, true)],
+                vec![field("reason", tr("Reason"), reason, true).optional()],
             ),
             Self::Queue { directory, title, body, how } => (
                 trf!(

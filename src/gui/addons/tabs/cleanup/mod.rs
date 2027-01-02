@@ -220,6 +220,12 @@ impl Cleanup {
             Some("everything") => self.place = Place::All,
             Some("home") => self.place = Place::Home,
             Some("again") => self.start(Vec::new()),
+            Some("toggle") if let Some(group) = groups.iter().find(|group| view::key(group) == item) => {
+                let now = SystemTime::now();
+                let mut known = group.items.iter().filter(|own| group.offered(own) && own.origin.safe());
+                let on = known.all(|own| self.checked(group, own, now));
+                self.mark(groups, item, !on);
+            }
             Some("toggle") => {
                 let now = SystemTime::now();
                 let found = groups.iter().find_map(|one| Some((one, one.items.iter().find(|own| own.path == path())?)));

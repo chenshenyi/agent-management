@@ -2,8 +2,9 @@
 
 use am_core::locale::{tr, tr_in};
 use am_core::trf;
+use am_forge::tracker::choices::Choices;
 use am_forge::tracker::issue::Ticket;
-use am_plugin::{Action, Field, Response, TabRow};
+use am_plugin::{Action, Choice, Field, Kind, Response, TabRow};
 
 use super::super::cards::age;
 use super::{ISSUE, Issues};
@@ -30,16 +31,22 @@ pub(super) fn card(one: &Ticket, reading: Option<u64>) -> TabRow {
 }
 
 /// 欄位與它們下面的按鈕：篩選一直在，看一個 issue 時多留言框，開新的時是表單
-pub(super) fn form(tab: &Issues, open: Option<bool>, response: &mut Response) {
-    let filter = Field::text("filter", tr("Filter by title, number or label"), &tab.shown.text);
+pub(super) fn form(tab: &Issues, open: Option<bool>, offered: &Choices, response: &mut Response) {
+    let filter = Field::search("filter", tr("Filter by title, number or label"), &tab.shown.text);
     response.fields.push(filter);
     if let Some(draft) = &tab.draft {
-        let body = Field { multiline: true, tall: true, ..Field::text("body", tr("Description"), &draft.body) };
+        // 命令列工具用逗號分開標籤，帶逗號的送不了
+        let labels = offered.labels.iter().filter(|name| !name.contains(',')).map(|name| Choice::named(name)).collect();
+        let mut milestones: Vec<_> = offered.milestones.iter().map(|name| Choice::named(name)).collect();
+        if !milestones.is_empty() {
+            milestones.insert(0, Choice { text: tr("None").to_owned(), ..Choice::default() });
+        }
         response.fields.extend([
-            Field::text("title", tr("Title"), &draft.title),
-            body,
-            Field::text("labels", tr("Labels, separated by commas (optional)"), &draft.labels),
-            Field::text("milestone", tr("Name of the milestone (optional)"), &draft.milestone),
+            Field::named(Kind::Text, "title", tr("Title"), &draft.title),
+            Field::named(Kind::Text, "body", tr("Description"), &draft.body).lines(true),
+            // 還沒讀到網站上有哪些時是輸入框，好幾個用逗號隔開
+            Field::named(Kind::Choices, "labels", tr("Labels"), &draft.labels).optional().options(labels),
+            Field::named(Kind::Choice, "milestone", tr("Milestone"), &draft.milestone).optional().options(milestones),
         ]);
         response.commands = vec![Action::new("create", tr("Open issue")), Action::new("cancel", tr("Cancel"))];
         return;

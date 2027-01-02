@@ -10,6 +10,7 @@ use crate::gui::ui::{AppWindow, Inspector, Pane};
 mod align;
 mod approval;
 mod graph;
+mod inputs;
 mod quick;
 mod rows;
 mod scroll;

@@ -78,7 +78,7 @@ pub(super) fn form(tab: &mut Issues, (top, forge): (&Path, Forge), again: bool, 
     }
     response.rows = vec![TabRow { pick: false, menu: Vec::new(), ..super::view::card(&editing.ticket, None) }];
     response.rows.extend(editing.picking.rows(&offered));
-    response.fields = vec![Field::text(FILTER, tr("Filter labels, people and milestones"), &editing.picking.filter)];
+    response.fields = vec![Field::search(FILTER, tr("Filter labels, people and milestones"), &editing.picking.filter)];
     response.commands = vec![Action::new("save", tr("Save changes")), Action::new("cancel", tr("Cancel"))];
     loading
 }

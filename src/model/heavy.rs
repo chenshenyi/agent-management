@@ -94,8 +94,4 @@ impl Board {
     pub fn find(&self, code: &str) -> Option<&Entry> {
         self.entries.iter().find(|one| one.code == code)
     }
-
-    pub fn count(&self, state: State) -> usize {
-        self.entries.iter().filter(|one| one.state == state).count()
-    }
 }

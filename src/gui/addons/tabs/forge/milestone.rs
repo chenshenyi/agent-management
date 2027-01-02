@@ -14,7 +14,7 @@ use am_core::locale::{tr, tr_in};
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::tracker::milestone::{self, Item, Milestone};
-use am_plugin::{Action, Field, Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Action, Field, Kind, Method, Plugin, Query, Response, TabRow};
 
 /// 列的代號開頭：里程碑後面是號碼，issue 是 `號碼:網址`，MR 是網址
 const MILESTONE: &str = "milestone:";
@@ -248,11 +248,10 @@ impl Milestones {
         let Some(draft) = &self.draft else {
             return;
         };
-        let description = Field::text("description", tr("Description (optional)"), &draft.description);
         response.fields = vec![
-            Field::text("title", tr("Title"), &draft.title),
-            Field::text("due", tr("Due date as YYYY-MM-DD (optional)"), &draft.due),
-            Field { multiline: true, ..description },
+            Field::named(Kind::Text, "title", tr("Title"), &draft.title),
+            Field::named(Kind::Date, "due", tr("Due date"), &draft.due).optional(),
+            Field::named(Kind::Text, "description", tr("Description"), &draft.description).optional().lines(false),
         ];
         response.commands = vec![Action::new("create", tr("Create milestone")), Action::new("cancel", tr("Cancel"))];
     }

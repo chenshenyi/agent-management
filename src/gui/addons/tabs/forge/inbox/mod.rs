@@ -220,7 +220,7 @@ impl Inbox {
 
     /// 標題列與上面的篩選
     fn controls(&self, all: &[Notice], response: &mut Response) {
-        response.fields = vec![Field::text(FIND, tr("Search by repo, title or reason"), &self.text)];
+        response.fields = vec![Field::search(FIND, tr("Search by repo, title or reason"), &self.text)];
         // 都是找使用者的就不必分
         if self.directed || all.iter().any(Notice::only_watching) {
             let directed = all.iter().filter(|one| !one.only_watching()).count();

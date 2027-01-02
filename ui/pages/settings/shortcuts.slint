@@ -17,7 +17,7 @@ component KeyButton inherits Rectangle {
     border-radius: Theme.radius-small;
     border-width: root.recording ? 2px : 1px;
     border-color: root.recording ? Theme.accent : touch.has-hover ? Theme.secondary : Theme.border;
-    background: root.recording ? Theme.accent.with-alpha(0.08) : touch.has-hover ? Theme.control-hover : Theme.control;
+    background: root.recording ? Theme.accent.with-alpha(0.08) : touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: root.shortcut.keys == "" ? @tr("Add a shortcut: {}", root.shortcut.action) : root.shortcut.keys;
     accessible-action-default => { Keys.record(root.shortcut.id); }
@@ -106,7 +106,8 @@ export component ShortcutsSection inherits VerticalLayout {
         text: Keys.problem;
         color: Theme.danger;
     }
-    for group in Settings.shortcuts: VerticalLayout {
+    for group[at] in Settings.shortcuts: VerticalLayout {
+        padding-top: at == 0 ? 0px : Theme.space-m;
         spacing: Theme.space-s;
         Subheading { text: group.title; }
         Card {

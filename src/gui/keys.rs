@@ -114,13 +114,17 @@ fn record(gui: &Gui, window: &AppWindow, id: &SharedString) {
     menus::bar::refresh(gui);
 }
 
-/// 改好之後重讀設定；沒改成就說明原因，寫在那一列下面
+/// 改好之後重讀設定；沒改成就說明原因，寫在那一列下面，正在錄的可以馬上再按別的
 fn change(gui: &Gui, window: &AppWindow, id: &str, outcome: Outcome) {
-    let outcome = outcome.and_then(|()| settings::reload(gui, window));
     let keys = window.global::<Keys<'_>>();
     keys.set_problem_at(id.into());
-    keys.set_problem(outcome.err().map_or_default(|problem| problem.to_string()).into());
-    stop(gui, window);
+    match outcome.and_then(|()| settings::reload(gui, window)) {
+        Ok(()) => {
+            keys.set_problem(SharedString::new());
+            stop(gui, window);
+        }
+        Err(problem) => keys.set_problem(problem.to_string().into()),
+    }
 }
 
 /// 錄的時候按下的鍵：Esc 是不錄了，其他的拿來當這個動作的快捷鍵

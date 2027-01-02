@@ -16,8 +16,15 @@ use crate::gui::layout_tests::find::click;
 use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
 
+/// `action` 可以寫成 `<動作>=<輸入>`
 fn ask(plugin: &mut Commands, directory: &Path, action: &str) -> am_plugin::Response {
-    let query = Query { directory: Some(directory.to_path_buf()), action: Some(action.to_owned()), ..Query::default() };
+    let (act, input) = action.split_once('=').unwrap_or((action, ""));
+    let query = Query {
+        directory: Some(directory.to_path_buf()),
+        action: Some(act.to_owned()),
+        input: Some(input.to_owned()),
+        ..Query::default()
+    };
     plugin.call(Method::Tab, &query).unwrap()
 }
 
@@ -32,7 +39,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
     inspector.set_root("/".into());
     inspector.set_external_tab("quick".into());
     ask(&mut plugin, root.path(), "new");
-    ask(&mut plugin, root.path(), "form:schedule");
+    ask(&mut plugin, root.path(), "set:when=times");
     let inside = |edge: f32, name: &str| -> Vec<ElementHandle> {
         let left = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
         let from = left.absolute_position().x;
@@ -50,7 +57,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
             .collect()
     };
     // 各種類的勾選框（含排程、補跑與視窗關著時也跑）、輸入框（名稱、逾時…加上 cron 五欄）
-    for (kind, checks, boxed) in [("terminal", 5, 7), ("background", 7, 9), ("prompt", 6, 7)] {
+    for (kind, checks, boxed) in [("terminal", 3, 7), ("background", 5, 8), ("prompt", 2, 7)] {
         let mut response = ask(&mut plugin, root.path(), &format!("form:kind:{kind}"));
         give(&window, &mut response);
         fields(&window, response.fields, response.below, true);
@@ -67,18 +74,15 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
         };
         let (add, cancel) = (place("Add"), place("Cancel"));
         assert!((add.y - cancel.y).abs() < 0.5 && add.x < cancel.x, "{kind}");
-        let mut boxes: Vec<(f32, String)> = inside(edge, "Check")
-            .iter()
-            .map(|one| (one.absolute_position().y, one.accessible_label().unwrap_or_default().to_string()))
-            .collect();
-        boxes.sort_by(|one, other| one.0.total_cmp(&other.0));
-        let schedule = boxes.iter().position(|(_, label)| label == "Run on a schedule").unwrap();
-        assert_eq!(schedule, checks - 4, "{kind}: {boxes:?}");
+        // 選的那幾格跟輸入框一樣寬；排程在名稱下面
+        let pickers = inside(edge, "Picker");
+        let boxes: Vec<f32> = inside(edge, "Check").iter().map(|one| one.absolute_position().y).collect();
         let inputs: Vec<f32> = inside(edge, "TextField").iter().map(|one| one.absolute_position().y).collect();
         let name = inputs.iter().copied().fold(f32::INFINITY, f32::min);
-        assert!(boxes[..schedule].iter().all(|(top, _)| *top < name), "{kind}: {boxes:?} / {name}");
-        assert!(boxes[schedule].0 > name, "{kind}: {boxes:?} / {name}");
-        assert!(inputs.iter().chain(boxes.iter().map(|(top, _)| top)).all(|top| *top < add.y), "{kind}");
+        assert_eq!(pickers.len(), if kind == "prompt" { 2 } else { 1 }, "{kind}");
+        assert!(pickers.iter().all(|one| one.absolute_position().y > name && one.size().width > 200.0), "{kind}");
+        assert_eq!(inside(edge, "Stepper").len(), usize::from(kind == "background"));
+        assert!(inputs.iter().chain(&boxes).all(|top| *top < add.y), "{kind}");
     }
 }
 
@@ -88,7 +92,7 @@ fn a_refresh_leaves_what_is_being_typed_alone() {
     let root = tempfile::tempdir().unwrap();
     let mut plugin = Commands::new(Context::at(root.path()));
     ask(&mut plugin, root.path(), "new");
-    let first = ask(&mut plugin, root.path(), "form:schedule");
+    let first = ask(&mut plugin, root.path(), "set:when=times");
     fields(&window, first.fields.clone(), first.below.clone(), true);
     let columns = shown(&window).fields.iter().find(|one| one.id == "cron").unwrap().columns;
     let mut typed = columns.row_data(0).unwrap();
@@ -98,7 +102,7 @@ fn a_refresh_leaves_what_is_being_typed_alone() {
     let after = shown(&window).fields.iter().find(|one| one.id == "cron").unwrap().columns;
     assert_eq!(after.row_data(0).unwrap().text, "15");
     // 取消勾選：排程的欄位都不見
-    let closed = ask(&mut plugin, root.path(), "form:schedule");
+    let closed = ask(&mut plugin, root.path(), "set:when=asked");
     fields(&window, closed.fields, closed.below, false);
     assert!(shown(&window).fields.iter().all(|one| one.id != "cron" && one.id != "form:catch-up"));
 }
@@ -127,7 +131,7 @@ fn typing_in_a_cron_column_survives_the_answer_that_follows() {
     inspector.set_root("/".into());
     inspector.set_external_tab("quick".into());
     ask(&mut plugin, root.path(), "new");
-    let mut first = ask(&mut plugin, root.path(), "form:schedule");
+    let mut first = ask(&mut plugin, root.path(), "set:when=times");
     give(&window, &mut first);
     fields(&window, first.fields, first.below, true);
     let sent = Rc::new(RefCell::new(Vec::new()));

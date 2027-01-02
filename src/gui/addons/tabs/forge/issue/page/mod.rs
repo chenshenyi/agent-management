@@ -321,7 +321,7 @@ impl Page {
                     response.pending |= reading;
                     picking.follow(Picked::of_issue(ticket));
                     let hint = tr("Filter labels, people and milestones");
-                    response.fields = vec![Field::text(FILTER, hint, &picking.filter)];
+                    response.fields = vec![Field::search(FILTER, hint, &picking.filter)];
                     response.lower = picking.rows(&offered);
                     response.footer =
                         vec![Action::new("save", tr("Save changes")), Action::new("cancel", tr("Cancel"))];

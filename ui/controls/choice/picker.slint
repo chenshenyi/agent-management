@@ -1,0 +1,168 @@
+// 從清單選一個或好幾個：選項多的上面有搜尋框。只有幾個固定選項的設定用 `Select`
+
+import { CheckMark } from "../check.slint";
+import { FocusRing, TextField } from "../field.slint";
+import { Icon } from "../button.slint";
+import { PopupCard } from "../popup/popup-card.slint";
+import { ListView } from "../scroll/view.slint";
+import { Theme } from "../../theme.slint";
+import { InputOption, Inputs } from "inputs.slint";
+
+component OptionRow inherits Rectangle {
+    in property <InputOption> option;
+    in property <bool> chosen;
+    in property <bool> several;
+    callback pressed();
+    height: 28px;
+    border-radius: Theme.radius-row;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.option.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.pressed(); }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 12px;
+        spacing: 6px;
+        Rectangle {
+            width: 18px;
+            if root.several: CheckMark {
+                checked: root.chosen;
+            }
+            if !root.several && root.chosen: Icon {
+                icon: @image-url("../../icons/check.svg");
+                tint: Theme.accent;
+                size: 13px;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.option.text;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.option.detail != "": Text {
+            text: root.option.detail;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pressed(); }
+    }
+}
+
+export component Picker inherits Rectangle {
+    in property <[InputOption]> options;
+    // 選到的代號；好幾個用逗號隔開
+    in property <string> value;
+    in property <bool> several;
+    in property <string> label;
+    in property <string> placeholder;
+    callback picked(string);
+    private property <string> wanted;
+    private property <bool> searched: root.options.length > 8;
+    private property <string> words: Inputs.chosen(root.options, root.value);
+    private property <[InputOption]> found: Inputs.matching(root.options, root.wanted);
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.words;
+    accessible-expandable: true;
+    accessible-action-default => { root.open(); }
+    forward-focus: keys;
+    horizontal-stretch: 1;
+    min-width: 100px;
+    height: Theme.control-height;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.card-hover : Theme.input;
+    animate background { duration: 100ms; }
+    function open() {
+        root.wanted = "";
+        list.show();
+    }
+    function press(id: string) {
+        if (root.several) {
+            root.picked(Inputs.flip(root.value, id));
+        } else {
+            root.picked(id);
+            list.close();
+        }
+    }
+    if keys.has-focus: FocusRing { border-radius: parent.border-radius; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.words != "" ? root.words : root.placeholder != "" ? root.placeholder : @tr("None");
+            color: root.words == "" ? Theme.placeholder : Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        Icon {
+            icon: @image-url("../../icons/chevron-down.svg");
+            tint: Theme.icon;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            keys.focus();
+            root.open();
+        }
+    }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return || event.text == Key.DownArrow) {
+                root.open();
+                return accept;
+            }
+            reject
+        }
+    }
+    list := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: max(root.width, 200px);
+        height: min(max(root.found.length, 1) * 28px + 10px, 300px) + (root.searched ? Theme.control-height + 8px : 0px);
+        close-policy: close-on-click-outside;
+        PopupCard {
+            VerticalLayout {
+                if root.searched: VerticalLayout {
+                    padding: 6px;
+                    padding-bottom: 2px;
+                    TextField {
+                        init => { self.focus(); }
+                        placeholder: @tr("Search");
+                        edited(text) => { root.wanted = text; }
+                        accepted => {
+                            if (root.found.length > 0) {
+                                root.press(root.found[0].id);
+                            }
+                        }
+                    }
+                }
+                ListView {
+                    for option in root.found: OptionRow {
+                        option: option;
+                        several: root.several;
+                        chosen: Inputs.has(root.value, option.id);
+                        pressed => { root.press(option.id); }
+                    }
+                }
+            }
+        }
+    }
+}

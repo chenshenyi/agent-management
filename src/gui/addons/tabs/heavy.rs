@@ -1,4 +1,4 @@
-//! 內建的佇列分頁：全部資料夾排隊的吃資源指令，在跑的在最上面、接著等的、最後是做完的；動作呼叫 `actions::heavy`（命令列同一組）。
+//! 內建的佇列分頁：全部資料夾排隊的吃資源指令，分成在跑的、在等的與做完的；動作呼叫 `actions::heavy`（命令列同一組）。
 
 use std::collections::BTreeSet;
 
@@ -7,10 +7,10 @@ use jiff::Timestamp;
 use crate::actions::{Context, approval, heavy, quick};
 use crate::model::background::{End, State};
 use crate::model::heavy::{Board, Entry, Origin, clock};
-use am_core::locale::tr;
+use am_core::locale::{Msg, msg, tr};
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_plugin::{Action, Field, Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Action, Field, Kind, Method, Plugin, Query, Response, TabRow};
 
 /// 展開時顯示輸出的最後幾行
 const TAIL: usize = 15;
@@ -19,23 +19,54 @@ const PARALLEL: &str = "parallel";
 
 pub struct Queue {
     context: Context,
+    /// 展開的指令，與收起來的段落
     expanded: BTreeSet<String>,
 }
 
-const fn order(state: State) -> u8 {
-    match state {
-        State::Running => 0,
-        State::Waiting => 1,
-        State::Ended(_) | State::Interrupted => 2,
-    }
+/// 清單分成三段，各自可以收起來
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    Running,
+    Waiting,
+    Ended,
 }
 
-/// 在跑的、照順序等的、做完的（新的在前）
-fn sorted(board: &Board) -> Vec<&Entry> {
-    let mut found: Vec<&Entry> = board.entries.iter().filter(|one| one.state.active()).collect();
-    found.extend(board.entries.iter().rev().filter(|one| !one.state.active()));
-    found.sort_by_key(|one| order(one.state));
-    found
+impl Part {
+    const ALL: [Self; 3] = [Self::Running, Self::Waiting, Self::Ended];
+
+    const fn of(state: State) -> Self {
+        match state {
+            State::Running => Self::Running,
+            State::Waiting => Self::Waiting,
+            State::Ended(_) | State::Interrupted => Self::Ended,
+        }
+    }
+
+    /// 標題那一列的代號
+    const fn id(self) -> &'static str {
+        match self {
+            Self::Running => "part:running",
+            Self::Waiting => "part:waiting",
+            Self::Ended => "part:ended",
+        }
+    }
+
+    const fn title(self) -> Msg {
+        match self {
+            Self::Running => msg("Running"),
+            Self::Waiting => msg("Waiting"),
+            Self::Ended => msg("Ended"),
+        }
+    }
+
+    /// 在跑的與等的照順序，做完的新的在前
+    fn entries(self, board: &Board) -> Vec<&Entry> {
+        let mut found: Vec<&Entry> = board.entries.iter().filter(|one| Self::of(one.state) == self).collect();
+        if self == Self::Ended {
+            found.reverse();
+        }
+        found
+    }
 }
 
 /// 一個指令那一列；`name` 是要顯示的字
@@ -43,12 +74,15 @@ fn row(one: &Entry, name: String, open: bool, now: Timestamp) -> TabRow {
     let took = one.ran(now).map(clock);
     // 失敗、逾時、停止的也看得到跑了多久
     let ended = || [Some(one.state.label()), took.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let (tone, detail) = match one.state {
-        State::Waiting => ("", one.state.label()),
-        State::Running => ("accent", took.clone().unwrap_or_default()),
-        State::Ended(End::Exit(0)) => ("success", took.clone().unwrap_or_default()),
-        State::Ended(End::Stopped) | State::Interrupted => ("muted", ended()),
-        State::Ended(End::Exit(_) | End::TimedOut) => ("danger", ended()),
+    let time = || took.clone().unwrap_or_default();
+    let (icon, tone, detail) = match one.state {
+        State::Waiting => ("clock", "muted", one.waited(now).map_or_default(clock)),
+        State::Running => ("spinner", "accent", time()),
+        State::Ended(End::Exit(0)) => ("check", "success", time()),
+        State::Ended(End::Stopped) | State::Interrupted => ("minus", "muted", ended()),
+        // 結束碼在展開的第一行，這裡放不下
+        State::Ended(End::Exit(_)) => ("close", "danger", time()),
+        State::Ended(End::TimedOut) => ("close", "danger", ended()),
     };
     let running = one.state == State::Running;
     let stop = match one.state {
@@ -62,7 +96,8 @@ fn row(one: &Entry, name: String, open: bool, now: Timestamp) -> TabRow {
         id: one.code.clone(),
         text: name,
         detail,
-        icon: if running { "spinner".to_owned() } else { String::new() },
+        icon: icon.to_owned(),
+        depth: 1,
         spin: running,
         detail_tone: tone.to_owned(),
         expanded: Some(open),
@@ -79,11 +114,9 @@ impl Queue {
 
     fn act(&mut self, query: &Query) -> Outcome {
         let item = query.item.as_deref().unwrap_or_default();
-        let parallel = |step: fn(usize) -> usize| {
-            heavy::set_parallel(&self.context, step(heavy::board(&self.context)?.rules.parallel))
-        };
         match query.action.as_deref() {
             None if item.is_empty() => {}
+            // 段落的標題也在裡面：在的是收起來的
             None => {
                 if !self.expanded.remove(item) {
                     self.expanded.insert(item.to_owned());
@@ -93,9 +126,7 @@ impl Queue {
             Some("clear") => heavy::clear(&self.context)?,
             Some("pause") => heavy::set_paused(&self.context, true)?,
             Some("resume") => heavy::set_paused(&self.context, false)?,
-            Some("fewer") => parallel(|count| count.saturating_sub(1))?,
-            Some("more") => parallel(|count| count.saturating_add(1))?,
-            Some("submit:parallel") => {
+            Some("set:parallel") => {
                 let input = query.input.as_deref().unwrap_or_default();
                 let count = input.trim().parse();
                 let count = count.map_err(|_error| Problem::Refused(trf!("Not a number: {input}", input)))?;
@@ -124,6 +155,11 @@ impl Queue {
         let titled = self.name(one) == one.command;
         let mut found: Vec<TabRow> =
             one.command.lines().filter(|_| !titled).map(|text| TabRow::note(text.to_owned())).collect();
+        if let State::Ended(End::Exit(code)) = one.state
+            && code != 0
+        {
+            found.insert(0, TabRow { tone: "danger".to_owned(), ..TabRow::note(one.state.label()) });
+        }
         found.push(TabRow::note(one.directory.display().to_string()));
         found.extend(self.source(&one.origin).map(TabRow::note));
         let waited = |seconds| TabRow::note(trf!("Waited in line {time}", time = clock(seconds)));
@@ -144,42 +180,53 @@ impl Queue {
         named.unwrap_or_else(|| one.command.lines().next().unwrap_or_default().to_owned())
     }
 
-    fn list(&self, board: &Board, now: Timestamp) -> Response {
-        let tasks = sorted(board);
-        let rows = tasks.iter().flat_map(|one| {
-            let open = self.expanded.contains(&one.code);
-            let mut found = vec![row(one, self.name(one), open, now)];
-            if open {
-                found.extend(self.details(one, now));
+    /// 一段：標題與底下的；沒有東西的不列
+    fn part(&self, part: Part, board: &Board, now: Timestamp) -> Vec<TabRow> {
+        let entries = part.entries(board);
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        let open = !self.expanded.contains(part.id());
+        let clear = (part == Part::Ended).then(|| Action::new("clear", tr("Clear ended")).icon("trash"));
+        let mut found = vec![TabRow {
+            id: part.id().to_owned(),
+            text: part.title().tr().to_owned(),
+            detail: entries.len().to_string(),
+            strong: true,
+            expanded: Some(open),
+            buttons: clear.into_iter().collect(),
+            ..TabRow::default()
+        }];
+        for one in entries.into_iter().filter(|_| open) {
+            let shown = self.expanded.contains(&one.code);
+            found.push(row(one, self.name(one), shown, now));
+            if shown {
+                found.extend(self.details(one, now).into_iter().map(|note| TabRow { depth: 2, ..note }));
             }
-            found
-        });
-        let (running, waiting) = (board.count(State::Running), board.count(State::Waiting));
-        let count = (running + waiting > 0).then(|| trf!("{running} running, {waiting} waiting", running, waiting));
-        let (state, pause) = if board.rules.paused {
-            let state = count.map_or_else(|| tr("Paused").to_owned(), |count| trf!("Paused · {count}", count));
-            (Some(state), Action::new("resume", tr("Resume")))
+        }
+        found
+    }
+
+    fn list(&self, board: &Board, now: Timestamp) -> Response {
+        let rows = Part::ALL.into_iter().flat_map(|part| self.part(part, board, now));
+        let idle = board.entries.is_empty();
+        // 幾個在跑、幾個在等寫在各段的標題；暫停時才說，旁邊就是接續
+        let (line, footer, corner) = if board.rules.paused {
+            (Some(tr("Paused")), vec![Action::new("resume", tr("Resume")).checked(true)], Vec::new())
         } else {
-            let empty = || tasks.is_empty().then(|| tr("Nothing is queued.").to_owned());
-            (count.or_else(empty), Action::new("pause", tr("Pause")))
+            (idle.then(|| tr("Nothing is queued.")), Vec::new(), vec![Action::new("pause", tr("Pause")).icon("pause")])
         };
-        // 沒有可清的時候變灰，不拿掉：旁邊的按鈕才不會移位
-        let clear = Action::new("clear", tr("Clear ended")).disabled(tasks.iter().all(|one| one.state.active()));
-        let parallel = board.rules.parallel;
-        let steps = [
-            Action::new("fewer", tr("One fewer")).icon("minus").disabled(parallel <= 1),
-            Action::new("more", tr("One more")).icon("plus"),
-        ];
+        let parallel = board.rules.parallel.to_string();
         let field = Field {
-            narrow: true,
             replace: true,
-            inner: steps.into(),
-            ..Field::text(PARALLEL, tr("At most this many at a time"), &parallel.to_string())
+            min: Some(1),
+            ..Field::named(Kind::Number, PARALLEL, tr("At most this many at a time"), &parallel)
         };
         Response {
             rows: rows.collect(),
-            lines: state.into_iter().collect(),
-            footer: vec![pause, clear],
+            lines: line.into_iter().map(str::to_owned).collect(),
+            footer,
+            corner,
             fields: vec![field],
             ..Response::default()
         }
@@ -201,7 +248,7 @@ impl Plugin for Queue {
 mod tests {
     use jiff::Timestamp;
 
-    use am_plugin::{Method, Plugin as _, Query, Response};
+    use am_plugin::{Action, Method, Plugin as _, Query};
 
     use super::Queue;
     use crate::actions::{Context, session};
@@ -247,22 +294,33 @@ mod tests {
         let shown = queue.list(&board, at(1075));
         let rows: Vec<_> = shown.rows.iter().map(|one| (one.text.as_str(), one.detail.as_str())).collect();
         let expected = [
+            ("Running", "1"),
             ("make now", "1:15"),
-            ("make first", "Waiting its turn"),
-            ("make second", "Waiting its turn"),
+            ("Waiting", "2"),
+            ("make first", "17:55"),
+            ("make second", "17:55"),
+            ("Ended", "4"),
             ("make lost", "Interrupted"),
-            ("make bad", "Failed (exit code 101) · 1:02:05"),
+            ("make bad", "1:02:05"),
             ("make slow", "Timed out · 0:09"),
             ("make old", "1:02:05"),
         ];
         assert_eq!(rows, expected);
-        assert_eq!(shown.rows[0].refer, "queue:now");
-        assert_eq!(shown.lines, ["1 running, 2 waiting"]);
-        let ids =
-            |response: &Response| response.footer.iter().map(|one| (one.id.clone(), one.disabled)).collect::<Vec<_>>();
-        let button = |id: &str, disabled| (id.to_owned(), disabled);
-        assert_eq!(ids(&shown), [button("pause", false), button("clear", false)]);
-        assert!(shown.rows[0].buttons[0].id == "stop" && shown.rows[6].buttons.is_empty());
+        assert_eq!(shown.rows[1].refer, "queue:now");
+        assert_eq!(shown.lines, Vec::<String>::new());
+        let ids = |buttons: &[Action]| buttons.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
+        assert_eq!((ids(&shown.corner), shown.footer.len()), (vec!["pause".to_owned()], 0));
+        // 為什麼失敗寫在展開的第一行
+        let mut failed = Queue::new(Context::at(root.path()));
+        failed.expanded.insert("bad".to_owned());
+        let inside = failed.list(&board, at(1075)).rows.into_iter().skip_while(|one| one.id != "bad").nth(1).unwrap();
+        assert_eq!((inside.text.as_str(), inside.tone.as_str()), ("Failed (exit code 101)", "danger"));
+        assert!(shown.rows[1].buttons[0].id == "stop" && shown.rows[9].buttons.is_empty());
+        assert_eq!((shown.rows[5].buttons[0].id.as_str(), shown.rows[0].buttons.len()), ("clear", 0));
+        // 收起來的只剩標題
+        let mut folded = Queue::new(Context::at(root.path()));
+        folded.expanded.insert("part:ended".to_owned());
+        assert_eq!(folded.list(&board, at(1075)).rows.len(), 6);
 
         // 等了多久寫在展開的部分
         board.entries = vec![entry("late", State::Ended(End::Exit(0)), Some(75), Some(80))];
@@ -274,7 +332,7 @@ mod tests {
         assert_eq!(queue.list(&board, at(0)).lines, ["Nothing is queued."]);
         board.rules.paused = true;
         let paused = queue.list(&board, at(0));
-        assert_eq!(ids(&paused), [button("resume", false), button("clear", true)]);
+        assert_eq!((ids(&paused.footer), paused.corner.len()), (vec!["resume".to_owned()], 0));
         assert_eq!(paused.lines, ["Paused"]);
     }
 
@@ -292,11 +350,11 @@ mod tests {
         let board =
             Board { rules: Rules::default(), entries: vec![from("here", &session.id), from("gone", "deleted")] };
         let texts = |tab: &Queue| tab.list(&board, at(0)).rows.into_iter().map(|one| one.text).collect::<Vec<_>>();
-        assert_eq!(texts(&queue), ["Fix the build", "make gone"]);
+        assert_eq!(texts(&queue), ["Waiting", "Fix the build", "make gone"]);
 
         queue.expanded.extend(["here".to_owned(), "gone".to_owned()]);
         let shown = texts(&queue);
-        assert_eq!(shown[..3], ["Fix the build", "make here", "/repo"]);
+        assert_eq!(shown[1..4], ["Fix the build", "make here", "/repo"]);
         // 標題已經是指令的不再列一次
         assert_eq!(shown.iter().filter(|text| *text == "make gone").count(), 1);
     }
@@ -305,19 +363,18 @@ mod tests {
     fn how_many_at_a_time_is_changed_in_place() {
         let root = tempfile::tempdir().unwrap();
         let mut queue = Queue::new(Context::at(root.path()));
-        let mut ask = |action: &str, input: &str| {
-            let query = Query { action: Some(action.to_owned()), input: Some(input.to_owned()), ..Query::default() };
-            let found = queue.call(Method::Tab, &query).unwrap();
-            (found.fields[0].value.clone(), found.message, found.fields[0].inner[0].disabled)
+        let mut ask = |input: &str| {
+            let action = Some("set:parallel".to_owned());
+            let found = queue.call(Method::Tab, &Query { action, input: Some(input.to_owned()), ..Query::default() });
+            let found = found.unwrap();
+            (found.fields[0].value.clone(), found.message)
         };
-        assert_eq!(ask("more", ""), ("2".to_owned(), String::new(), false));
-        assert_eq!(ask("submit:parallel", " 12 ").0, "12");
-        assert_eq!(ask("fewer", "").0, "11");
-        // 看不懂的不改，畫面照原本的
-        let unread = ask("submit:parallel", "many");
-        assert!(unread.0 == "11" && unread.1.contains("many"));
-        assert_eq!(ask("submit:parallel", "1"), ("1".to_owned(), String::new(), true));
-        let none = ask("submit:parallel", "0");
-        assert!(none.0 == "1" && !none.1.is_empty());
+        assert_eq!(ask("2"), ("2".to_owned(), String::new()));
+        assert_eq!(ask(" 12 ").0, "12");
+        // 看不懂的、少於一個的不改，畫面照原本的
+        for odd in ["many", "0"] {
+            let refused = ask(odd);
+            assert!(refused.0 == "12" && !refused.1.is_empty(), "{refused:?}");
+        }
     }
 }

@@ -14,6 +14,8 @@ export component StatusActions inherits HorizontalLayout {
     for action in root.actions: ActionButton {
         text: action.title;
         compact: true;
+        // 勾著的是主要的那一個
+        kind: action.checked ? ButtonStyle.primary : ButtonStyle.normal;
         enabled: !action.disabled;
         clicked => { Inspector.external-act(root.owner, "", action.id); }
     }

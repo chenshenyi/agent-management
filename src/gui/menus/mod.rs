@@ -5,7 +5,7 @@ pub mod bar;
 mod model;
 mod place;
 
-use crate::gui::{keys, refer};
+use crate::gui::{inputs, keys, refer};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -86,6 +86,7 @@ fn actions_entries(actions: &ModelRc<ExternalAction>) -> ModelRc<MenuEntry> {
 pub fn install(window: &AppWindow) {
     refer::install(window);
     keys::install(window);
+    inputs::install(window);
     let menus = window.global::<Menus<'_>>();
     menus.on_tidy(|entries, under| list(tidy(&all(&entries), &under)));
     menus.on_leading(|entries| model::leading(&all(&entries)));

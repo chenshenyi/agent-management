@@ -182,7 +182,7 @@ pub(super) fn controls(tab: &Requests, directory: &Path, response: &mut Response
     };
     response.filters = STATES.into_iter().map(option).collect();
     let id = field(directory, tab.forge);
-    response.fields.insert(0, Field::text(&id, tr("Search by title, number or author"), &listing.text));
+    response.fields.insert(0, Field::search(&id, tr("Search by title, number or author"), &listing.text));
 }
 
 #[cfg(test)]

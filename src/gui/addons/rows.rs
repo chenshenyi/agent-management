@@ -10,10 +10,10 @@ use slint::{Image, Model as _, ModelRc};
 use super::super::main::view::{list, sync};
 use super::super::ui::{
     ExternalAction, ExternalColumn, ExternalField, ExternalGraph, ExternalGraphLine, ExternalRow, ExternalSegment,
-    FilterGroup, FilterOption, MenuChoice, Pane,
+    FilterGroup, FilterOption, InputOption, MenuChoice, Pane,
 };
 use super::guides::{FOLDER, guides};
-use am_plugin::{GraphHalf, Response};
+use am_plugin::{GraphHalf, Kind, Response};
 
 /// 列的右鍵選單項目：有分組標題的是可以勾的（目前選中的有勾）
 pub fn action(one: am_plugin::Action, grouped: bool) -> ExternalAction {
@@ -43,6 +43,7 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
             == (new.guide_root, new.guide_depth, new.guides, new.last, new.branching)
         && old.detail == new.detail
         && old.detail_tone == new.detail_tone
+        && old.meter == new.meter
         && old.depth == new.depth
         && old.check == new.check
         && old.icon == new.icon
@@ -245,6 +246,7 @@ fn rows_of(of: &str, rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             text: one.text.into(),
             detail: one.detail.into(),
             detail_tone: one.detail_tone.into(),
+            meter: one.meter.map_or(-1, |part| i32::from(part.min(100))),
             depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
             check: one.checked.map_or(-1, i32::from),
             icon: one.icon.into(),
@@ -285,13 +287,31 @@ fn field(one: am_plugin::Field) -> ExternalField {
         label: inside.placeholder.into(),
         text: inside.value.into(),
     };
+    let option = |choice: am_plugin::Choice| InputOption {
+        id: choice.id.into(),
+        text: choice.text.into(),
+        detail: choice.detail.into(),
+    };
     ExternalField {
         id: one.id.into(),
+        kind: match one.kind {
+            Kind::Text => "text",
+            Kind::Search => "search",
+            Kind::Number => "number",
+            Kind::Date => "date",
+            Kind::Choice => "choice",
+            Kind::Choices => "choices",
+        }
+        .into(),
+        label: one.label.into(),
+        optional: one.optional,
+        options: list(one.options.into_iter().map(option).collect()),
+        min: one.min.unwrap_or_default(),
+        max: one.max.unwrap_or(i32::MAX),
         placeholder: one.placeholder.into(),
         text: one.value.into(),
         multiline: one.multiline,
         tall: one.tall,
-        narrow: one.narrow,
         inner: buttons(one.inner),
         buttons: buttons(one.buttons),
         check: one.checked.map_or(0, |checked| if checked { 2 } else { 1 }),
@@ -308,7 +328,7 @@ fn merge(
     fresh: bool,
 ) -> Option<ModelRc<ExternalField>> {
     let same = |old: &ExternalField, new: &am_plugin::Field| {
-        old.id == new.id.as_str() && old.columns.row_count() == new.columns.len()
+        old.id == new.id.as_str() && old.multiline == new.multiline && old.columns.row_count() == new.columns.len()
     };
     let same_shape =
         current.row_count() == fields.len() && current.iter().zip(&fields).all(|(old, new)| same(&old, new));
@@ -329,6 +349,9 @@ fn merge(
             new.columns = old.columns.clone();
         }
         let unchanged = old.placeholder == new.placeholder
+            && old.label == new.label
+            && (old.min, old.max, old.optional) == (new.min, new.max, new.optional)
+            && same_list(&old.options, &new.options)
             && old.text == new.text
             && old.check == new.check
             && same_list(&old.inner, &new.inner)

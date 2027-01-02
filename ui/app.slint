@@ -46,6 +46,7 @@ import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { TitleHint } from "pages/titlebar/hint.slint";
 import { Attach, QuoteTag } from "controls/attach.slint";
 import { Keys } from "keys.slint";
+import { Day, InputOption, Inputs, Month } from "controls/choice/inputs.slint";
 import { Features } from "pages/features.slint";
 import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
@@ -67,7 +68,7 @@ import { NoteRow, Thread } from "pages/viewer/thread.slint";
 import { PageBody, PageText } from "pages/viewer/page/state.slint";
 import { Sheet, SheetCell, SheetColumn, SheetField, SheetRow } from "pages/viewer/table/state.slint";
 
-export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, WebExtra, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Keys, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Pane, PaneDrag, DropPart, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, PageBody, PageText, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, RefEntry, FilterOption, Filters, Hunks, TitleHint, ReferDrag, CommitTrace }
+export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, WebExtra, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Keys, Inputs, InputOption, Month, Day, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Pane, PaneDrag, DropPart, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, PageBody, PageText, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, RefEntry, FilterOption, Filters, Hunks, TitleHint, ReferDrag, CommitTrace }
 
 export component AppWindow inherits Window {
     title: "Agent Management";

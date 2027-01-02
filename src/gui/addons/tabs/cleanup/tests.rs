@@ -184,7 +184,12 @@ fn caches_in_the_user_folder_are_their_own_place() {
     assert_eq!(checks(&shown), names);
     let nothing = ask(&mut tab, &shop, "none", "home");
     assert_eq!(checks(&nothing).iter().filter(|(_, on)| *on == Some(true)).count(), 0);
-    assert!(nothing.commands[0].disabled);
+    assert!(nothing.footer[0].disabled);
+    // 整處一起勾：認得的全選了標題才算勾著，再按一次全部不選；長條照最大的那一個
+    assert_eq!(nothing.rows[0].checked, Some(false));
+    assert_eq!(ask(&mut tab, &shop, "toggle", "home").rows[0].checked, Some(true));
+    assert_eq!(ask(&mut tab, &shop, "toggle", "home").rows[0].checked, Some(false));
+    assert!(nothing.rows.iter().filter_map(|one| one.meter).any(|part| part == 100));
     // 全部選也只選認得的
     let all = ask(&mut tab, &shop, "all", "home");
     assert_eq!(checks(&all), names);

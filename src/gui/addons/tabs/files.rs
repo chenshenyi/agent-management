@@ -365,12 +365,7 @@ impl Plugin for Files {
             rows,
             toggles,
             more,
-            fields: vec![Field {
-                id: "filter".to_owned(),
-                placeholder: tr("Find files by name").to_owned(),
-                value: self.filter.clone(),
-                ..Field::default()
-            }],
+            fields: vec![Field::search("filter", tr("Find files by name"), &self.filter)],
             lines: if truncated { vec![tr("Too many, only the first ones are listed").to_owned()] } else { Vec::new() },
             menu: vec![Action::new("new-file", tr("New file…")), Action::new("new-folder", tr("New folder…"))],
             message,

@@ -90,6 +90,16 @@ pub fn branches(repository: &Path) -> Outcome<Vec<String>> {
     Ok(names.lines().map(str::to_owned).collect())
 }
 
+/// 抓下來過的 `remote` 上的分支，名稱不含 `remote/`，依名稱排序
+///
+/// # Errors
+///
+/// git 執行不了或回報失敗。
+pub fn remote_branches(repository: &Path, remote: &str) -> Outcome<Vec<String>> {
+    let names = git(repository, &["for-each-ref", "--format=%(refname:lstrip=3)", &format!("refs/remotes/{remote}")])?;
+    Ok(names.lines().filter(|name| *name != "HEAD").map(str::to_owned).collect())
+}
+
 /// 分支跟它的上游差幾個 commit
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Track {

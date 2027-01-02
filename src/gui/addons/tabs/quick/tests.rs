@@ -49,14 +49,15 @@ fn a_background_command_is_made_edited_and_removed() {
     assert!(empty.lines[0].contains("No quick commands") && empty.corner[1].id == "new");
 
     let form = ask(&mut plugin, &directory, "new", "", "");
-    assert_eq!(fields(&form), [("form:close", ""), ("name", ""), ("text", ""), ("form:schedule", "")]);
-    // 新增與取消並排；排程沒勾就只有那個勾選框
+    assert_eq!(fields(&form), [("name", ""), ("text", ""), ("form:close", ""), ("when", "asked")]);
+    // 新增與取消並排；沒有排程就只有那一格
     assert_eq!(form.commands.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["save", "cancel"]);
-    assert_eq!(form.fields[3].checked, Some(false));
+    assert_eq!(form.fields[3].options.len(), 3);
     ask(&mut plugin, &directory, "set:text", "", "make test");
-    for key in ["form:kind:background", "form:notify", "form:schedule"] {
+    for key in ["form:kind:background", "form:notify"] {
         ask(&mut plugin, &directory, key, "", "");
     }
+    ask(&mut plugin, &directory, "set:when", "", "times");
     ask(&mut plugin, &directory, "set:timeout", "", "10m");
     ask(&mut plugin, &directory, "set:retries", "", "x");
     // 填錯：留在表單、說原因，打過的字都在
@@ -67,7 +68,7 @@ fn a_background_command_is_made_edited_and_removed() {
     ask(&mut plugin, &directory, "set:hour", "", "9");
     let right = ask(&mut plugin, &directory, "set:weekday", "", "1,5");
     assert!(note(&right).contains("Every Mon, Fri at 09:00") && note(&right).contains("Next:"), "{}", note(&right));
-    assert_eq!(fields(&right)[4..7], [("text", "make test"), ("timeout", "10m"), ("retries", "2")]);
+    assert_eq!(fields(&right)[1..4], [("text", "make test"), ("timeout", "10m"), ("retries", "2")]);
     let list = ask(&mut plugin, &directory, "save", "", "");
     assert_eq!((list.message.as_str(), list.rows[0].text.as_str()), ("", "make test"));
     let id = list.rows[0].id.clone();
@@ -121,7 +122,7 @@ fn switching_kinds_keeps_what_was_typed() {
         ("set:text", "看一下 CI"),
         ("form:close", ""),
         ("form:kind:prompt", ""),
-        ("form:reuse", ""),
+        ("set:to", "top"),
         ("save", ""),
     ] {
         assert_eq!(ask(&mut plugin, root.path(), action, "", input).message, "", "{action}");
@@ -156,7 +157,7 @@ fn a_new_command_starts_with_what_was_ticked_last_time() {
         background,
         ("form:notify", "", ""),
         ("form:queue", "", ""),
-        ("form:schedule", "", ""),
+        ("set:when", "", "times"),
         ("form:catch-up", "", ""),
         ("set:text", "", "make"),
         ("save", "", ""),
@@ -169,7 +170,7 @@ fn a_new_command_starts_with_what_was_ticked_last_time() {
     run(&[("new", "", ""), background, ("form:parallel", "", ""), ("cancel", "", "")]);
     let id = quick::list(&context, None).unwrap().remove(0).id;
     run(&[("edit", &id, ""), ("form:notify", "", ""), ("form:queue", "", ""), ("save", "", "")]);
-    assert_eq!(run(&[("edit", &id, "")]), ["form:schedule", "form:catch-up"], "編輯看的是它自己的");
+    assert_eq!(run(&[("edit", &id, "")]), ["form:catch-up"], "編輯看的是它自己的");
     quick::copy(&context, &id, root.path()).unwrap();
     assert_eq!(run(&[("new", "", ""), background]), remembered);
 
@@ -204,7 +205,7 @@ fn a_length_of_time_is_another_kind_of_schedule() {
     ask(&mut plugin, root.path(), "edit", &id, "");
     ask(&mut plugin, root.path(), "set:interval", "", "09:00");
     assert!(ask(&mut plugin, root.path(), "save", "", "").message.contains("length of time"));
-    let fixed = ask(&mut plugin, root.path(), "form:repeats", "", "");
+    let fixed = ask(&mut plugin, root.path(), "set:when", "", "times");
     assert_eq!((columns(&fixed), interval(&fixed)), (vec!["0", "9", "*", "*", "*"], None));
     ask(&mut plugin, root.path(), "set:hour", "", "");
     assert!(ask(&mut plugin, root.path(), "save", "", "").message.contains("five"));
@@ -213,7 +214,7 @@ fn a_length_of_time_is_another_kind_of_schedule() {
     let saved = || quick::get(&context, &id).unwrap().definition.schedule.unwrap().to_string();
     assert_eq!(saved(), "0 7 * * *");
     ask(&mut plugin, root.path(), "edit", &id, "");
-    ask(&mut plugin, root.path(), "form:repeats", "", "");
+    ask(&mut plugin, root.path(), "set:when", "", "every");
     ask(&mut plugin, root.path(), "set:interval", "", "2h");
     ask(&mut plugin, root.path(), "save", "", "");
     assert_eq!(saved(), "2h");
@@ -311,7 +312,7 @@ fn a_result_shows_only_in_the_folder_it_ran_in() {
     assert!(shown.rows.iter().any(|one| one.text == "Running in first"));
 }
 
-/// 固定送給一個 session：勾了要挑，存起來編輯時還在，取消勾選就不固定
+/// 固定送給一個 session：選了它，存起來編輯時還在，選回新的就不固定
 #[test]
 fn a_prompt_can_always_go_to_the_same_session() {
     let root = tempfile::tempdir().unwrap();
@@ -322,24 +323,27 @@ fn a_prompt_can_always_go_to_the_same_session() {
     for (action, input) in [("new", ""), ("set:text", "看一下"), ("form:kind:prompt", "")] {
         act(action, "", input);
     }
-    let asked = act("form:to", "", "").choose.unwrap();
-    assert_eq!((asked.options[0].text.as_str(), asked.options[0].id.as_str()), ("巡檢", session.id.as_str()));
-    let chosen = act(&asked.action, "", &asked.options[0].id);
-    assert!(chosen.fields.iter().any(|one| one.checked == Some(true) && one.placeholder.contains("巡檢")));
+    let to = |shown: &Response| {
+        let field = shown.fields.iter().find(|one| one.id == "to").unwrap();
+        (field.value.clone(), field.options.iter().map(|one| one.text.clone()).collect::<Vec<_>>())
+    };
+    let offered = to(&act("", "", ""));
+    assert_eq!((offered.0.as_str(), offered.1.len(), offered.1[2].as_str()), ("new", 3, "巡檢"));
+    assert_eq!(to(&act("set:to", "", &session.id)).0, session.id);
     assert_eq!(act("save", "", "").message, "");
     let made = quick::list(&context, None).unwrap().remove(0);
-    let to = |receiver| Job::Prompt { prompt: "看一下".to_owned(), session: receiver };
-    assert_eq!(made.definition.job, to(Receiver::Id(session.id.clone())));
+    let job = |receiver| Job::Prompt { prompt: "看一下".to_owned(), session: receiver };
+    assert_eq!(made.definition.job, job(Receiver::Id(session.id.clone())));
     let edited = act("edit", &made.id, "");
-    assert!(edited.fields.iter().any(|one| one.placeholder.contains("巡檢")));
-    assert!(act("form:to", "", "").choose.is_none());
+    assert_eq!(to(&edited).0, session.id);
+    act("set:to", "", "new");
     act("save", "", "");
-    assert_eq!(quick::get(&context, &made.id).unwrap().definition.job, to(Receiver::New));
+    assert_eq!(quick::get(&context, &made.id).unwrap().definition.job, job(Receiver::New));
 
     // 認得開頭；不在了就說，不會換成別的
-    let definition = |id: &str| Definition { job: to(Receiver::Id(id.to_owned())), ..made.definition.clone() };
+    let definition = |id: &str| Definition { job: job(Receiver::Id(id.to_owned())), ..made.definition.clone() };
     let saved = quick::save(&context, None, definition(session.id.split('-').next().unwrap())).unwrap();
-    assert_eq!(saved.definition.job, to(Receiver::Id(session.id.clone())));
+    assert_eq!(saved.definition.job, job(Receiver::Id(session.id.clone())));
     session::remove(&context, &session).unwrap();
     assert!(quick::run(&context, &saved.id, None).unwrap_err().to_string().contains("gone"));
     assert!(quick::save(&context, None, definition("nope")).is_err());
@@ -357,7 +361,7 @@ fn running_with_the_window_closed_is_asked_for_and_taken_back() {
     let waiting = || launch::cards(&context).unwrap().len();
     step("new", "", "");
     step("set:text", "", "make");
-    let form = step("form:schedule", "", "");
+    let form = step("set:when", "", "times");
     assert!(form.fields.iter().any(|one| one.id == "form:launch" && one.checked == Some(false)));
     step("form:launch", "", "");
     let saved = step("save", "", "");

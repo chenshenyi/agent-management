@@ -1,6 +1,7 @@
 //! plugin 與本程式之間的介面。plugin 只交出資料（狀態列的一格、卡片上的字、分頁的列、可以按的動作），
 //! 畫面由本程式畫；內建的與市集安裝的實作同一個 [`Plugin`]。
 
+mod field;
 mod graph;
 pub mod thread;
 
@@ -240,6 +241,7 @@ impl Version {
     }
 }
 
+pub use field::{Field, Kind, several};
 pub use graph::{Graph, GraphHalf, GraphLabel, GraphLine};
 
 /// 分頁的一列
@@ -302,6 +304,8 @@ pub struct TabRow {
     /// 卡片上的輸入框，打字送 `set:<id>`。同 `images`，只有內建的分頁能給
     #[serde(skip)]
     pub field: Option<Field>,
+    /// 佔多少（0–100）：列尾的小字前面畫一小段長條，一眼看得出哪個大。卡片不畫
+    pub meter: Option<u8>,
     /// 左上角的分類
     pub label: String,
     /// 標題下面的細節
@@ -329,44 +333,6 @@ impl TabRow {
 pub struct Segment {
     pub text: String,
     pub style: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
-#[expect(clippy::struct_excessive_bools, reason = "各自獨立的開關，欄位名就是線上格式")]
-pub struct Field {
-    pub id: String,
-    pub placeholder: String,
-    /// plugin 記的目前內容（只在第一次打開分頁時放進輸入框，之後輸入框以使用者打的為準）
-    pub value: String,
-    /// 多行的輸入框
-    pub multiline: bool,
-    /// 多行時高一點，給長內容用
-    pub tall: bool,
-    /// 說明在左邊、只放得下幾個字的小框，兩邊是 `inner` 的兩顆按鈕；Enter 或離開時送 `submit:<id>`，打字不送。
-    /// 只有內建的分頁用，外部 plugin 給的不讀
-    #[serde(skip)]
-    pub narrow: bool,
-    /// 這一次的 `value` 要真的換掉輸入框裡的字（例如 AI 產生的訊息、commit 之後清空）
-    pub replace: bool,
-    /// 單行輸入框裡面靠右的圖示開關
-    pub inner: Vec<Action>,
-    /// 單行輸入框後面的文字按鈕
-    pub buttons: Vec<Action>,
-    /// 有值就畫成勾選框（值是勾了沒有），`placeholder` 是旁邊的字；按了送 `<id>`
-    pub checked: Option<bool>,
-    /// 不是輸入框，只是一段說明（`placeholder`）
-    pub note: bool,
-    /// 並排的幾個小輸入框，`placeholder` 是各自上面的標題；打字送 `set:<那一個的 id>`
-    pub columns: Vec<Self>,
-}
-
-impl Field {
-    /// 單行輸入框
-    #[must_use]
-    pub fn text(id: &str, placeholder: &str, value: &str) -> Self {
-        Self { id: id.to_owned(), placeholder: placeholder.to_owned(), value: value.to_owned(), ..Self::default() }
-    }
 }
 
 /// 請使用者從清單挑一個

@@ -31,6 +31,8 @@ mod review;
 #[cfg(test)]
 mod setup;
 #[cfg(test)]
+mod shortcuts;
+#[cfg(test)]
 mod table;
 #[cfg(test)]
 mod terminal;

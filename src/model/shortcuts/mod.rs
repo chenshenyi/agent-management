@@ -88,67 +88,8 @@ fn title(id: &str) -> Option<Msg> {
     PLACES.iter().flat_map(|place| place.shortcuts).find(|one| one.id() == Some(id)).map(|one| one.action)
 }
 
+/// 能改的排前面
 const PLACES: [Place; 9] = [
-    Place {
-        title: msg("Message box"),
-        shortcuts: &[
-            key("Shift+Enter", msg("Send; queues the message while the agent is running")),
-            key("Enter", msg("New line")),
-        ],
-    },
-    Place {
-        title: msg("Completing / and @"),
-        shortcuts: &[
-            of("completion", key("↑ ↓", msg("Choose from the list"))),
-            of("completion", key("Enter, Tab", msg("Insert the chosen one"))),
-            of("completion", key("Esc", msg("Close the list"))),
-        ],
-    },
-    Place {
-        title: msg("Queued messages"),
-        shortcuts: &[
-            click(msg("Cmd+click"), msg("Select or deselect one message")),
-            click(msg("Shift+click"), msg("Select everything in between")),
-            key("Shift+Enter", msg("Save the message being edited")),
-        ],
-    },
-    Place {
-        title: msg("Text fields and selected text"),
-        shortcuts: &[
-            key("Cmd+C, Cmd+X, Cmd+V", msg("Copy, cut, paste")),
-            key("Cmd+A", msg("Select all")),
-            key("Cmd+Z, Shift+Cmd+Z", msg("Undo, redo")),
-        ],
-    },
-    Place {
-        title: msg("Text editing"),
-        shortcuts: &[
-            of("text-edit", bound("save", msg("Save and keep editing"))),
-            of("text-edit", key("Tab", msg("Insert two spaces"))),
-            bound("find", msg("Find in this file or log")),
-            of("text-edit", bound("find-next", msg("Go to the next match"))),
-            of("text-edit", bound("find-previous", msg("Go to the previous match"))),
-            of("text-edit", key("Enter, Shift+Enter", msg("In the find field: go to the next or previous match"))),
-            of("text-edit", key("Esc", msg("Close the find field"))),
-        ],
-    },
-    Place {
-        title: msg("Web page"),
-        shortcuts: &[
-            of("webview", bound("web-address", msg("Type an address"))),
-            of("webview", bound("web-reload", msg("Reload"))),
-            of("webview", bound("web-back", msg("Back"))),
-            of("webview", bound("web-forward", msg("Forward"))),
-        ],
-    },
-    Place {
-        title: msg("Drop-down menus and settings"),
-        shortcuts: &[
-            key("↑ ↓", msg("Switch to the previous or next choice")),
-            key("Space, Enter", msg("Open the menu")),
-            key("Enter", msg("Save the field; in the search box, open the first result")),
-        ],
-    },
     Place {
         title: msg("Anywhere"),
         shortcuts: &[
@@ -194,6 +135,66 @@ const PLACES: [Place; 9] = [
             menu(Command::Documentation),
             menu(Command::Shortcuts),
             menu(Command::ReportIssue),
+        ],
+    },
+    Place {
+        title: msg("Text editing"),
+        shortcuts: &[
+            of("text-edit", bound("save", msg("Save and keep editing"))),
+            of("text-edit", key("Tab", msg("Insert two spaces"))),
+            bound("find", msg("Find in this file or log")),
+            of("text-edit", bound("find-next", msg("Go to the next match"))),
+            of("text-edit", bound("find-previous", msg("Go to the previous match"))),
+            of("text-edit", key("Enter, Shift+Enter", msg("In the find field: go to the next or previous match"))),
+            of("text-edit", key("Esc", msg("Close the find field"))),
+        ],
+    },
+    Place {
+        title: msg("Web page"),
+        shortcuts: &[
+            of("webview", bound("web-address", msg("Type an address"))),
+            of("webview", bound("web-reload", msg("Reload"))),
+            of("webview", bound("web-back", msg("Back"))),
+            of("webview", bound("web-forward", msg("Forward"))),
+        ],
+    },
+    Place {
+        title: msg("Message box"),
+        shortcuts: &[
+            key("Shift+Enter", msg("Send; queues the message while the agent is running")),
+            key("Enter", msg("New line")),
+        ],
+    },
+    Place {
+        title: msg("Completing / and @"),
+        shortcuts: &[
+            of("completion", key("↑ ↓", msg("Choose from the list"))),
+            of("completion", key("Enter, Tab", msg("Insert the chosen one"))),
+            of("completion", key("Esc", msg("Close the list"))),
+        ],
+    },
+    Place {
+        title: msg("Queued messages"),
+        shortcuts: &[
+            click(msg("Cmd+click"), msg("Select or deselect one message")),
+            click(msg("Shift+click"), msg("Select everything in between")),
+            key("Shift+Enter", msg("Save the message being edited")),
+        ],
+    },
+    Place {
+        title: msg("Text fields and selected text"),
+        shortcuts: &[
+            key("Cmd+C, Cmd+X, Cmd+V", msg("Copy, cut, paste")),
+            key("Cmd+A", msg("Select all")),
+            key("Cmd+Z, Shift+Cmd+Z", msg("Undo, redo")),
+        ],
+    },
+    Place {
+        title: msg("Drop-down menus and settings"),
+        shortcuts: &[
+            key("↑ ↓", msg("Switch to the previous or next choice")),
+            key("Space, Enter", msg("Open the menu")),
+            key("Enter", msg("Save the field; in the search box, open the first result")),
         ],
     },
 ];

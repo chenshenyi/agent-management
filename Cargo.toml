@@ -39,8 +39,8 @@ slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 # 讀紅黃綠按鈕在視窗裡的實際位置，標題區才對得齊（`gui/chrome.rs`）；版本跟 winit 用的同一組
 objc2 = "0.5.3"
 objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow"] }
-# 選單列的文字與焦點的復原紀錄（`gui/menus/bar`）
-objc2-foundation = { version = "0.2.2", features = ["NSString", "NSThread", "NSUndoManager"] }
+# 選單列的文字與焦點的復原紀錄（`gui/menus/bar`），月份與星期的名稱（`gui/inputs`）
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSCalendar", "NSDate", "NSDateFormatter", "NSFormatter", "NSLocale", "NSString", "NSThread", "NSUndoManager"] }
 # 建視窗後端時關掉 Slint 的預設選單列（`gui/chrome`），選單列自己用 AppKit 建；版本跟 slint 一起升級
 i-slint-backend-winit = "=1.19.1"
 # 除錯用的點選標記：查某個位置有哪些元件；版面測試也用它不開真的視窗量元件（版本跟 slint 一起升級）

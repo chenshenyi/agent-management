@@ -16,7 +16,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::time::ago;
 use am_core::trf;
 use am_git::tags::{self, Tag};
-use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, Show, TabRow};
+use am_plugin::{Action, Confirm, Field, Kind, Method, Plugin, Query, Response, Show, TabRow};
 
 const CONFIRMED: &str = "do:";
 
@@ -212,12 +212,14 @@ impl Tags {
         } else {
             trf!("New tag on {short}", short)
         };
-        let push = Field { checked: Some(form.push), ..Field::text("push-too", tr("Push it to the remote too"), "") };
+        let push = Field::check("push-too", tr("Push it to the remote too"), form.push);
         Response {
             lines: vec![line],
             fields: vec![
-                Field::text("name", tr("Name, such as v1.2.0"), &form.name),
-                Field::text("message", tr("Message (optional; makes an annotated tag)"), &form.message),
+                Field::named(Kind::Text, "name", tr("Name"), &form.name).example("v1.2.0"),
+                Field::named(Kind::Text, "message", tr("Message"), &form.message)
+                    .optional()
+                    .example(tr("Makes an annotated tag")),
                 push,
             ],
             commands: vec![Action::new("save", tr("Create tag")), Action::new("cancel", tr("Cancel"))],
@@ -260,7 +262,7 @@ impl Tags {
         if total == 0 {
             rows = vec![TabRow { depth: 0, ..TabRow::note(tr("No tags yet")) }];
         }
-        let filter = Field::text("filter", tr("Filter tags"), &self.filter);
+        let filter = Field::search("filter", tr("Filter tags"), &self.filter);
         let mut response = Response {
             rows,
             lines,

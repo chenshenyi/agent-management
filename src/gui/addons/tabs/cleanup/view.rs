@@ -28,6 +28,11 @@ pub(super) fn key(group: &Group) -> String {
     group.checkout.as_ref().map_or_else(|| "home".to_owned(), |one| one.path.display().to_string())
 }
 
+/// 佔 `most` 的百分之幾
+fn share(bytes: u64, most: u64) -> Option<u8> {
+    u8::try_from(bytes.saturating_mul(100).checked_div(most)?).ok()
+}
+
 fn used(item: &Item) -> String {
     let seconds = item.used.and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map(|age| age.as_secs());
     seconds.and_then(|at| i64::try_from(at).ok()).map_or_else(String::new, ago)
@@ -55,7 +60,8 @@ fn notes(context: &Context, item: &Item, now: SystemTime) -> Vec<TabRow> {
     found.into_iter().map(|row| TabRow { depth: 2, ..row }).collect()
 }
 
-fn item_rows(tab: &Cleanup, group: &Group, item: &Item, now: SystemTime) -> Vec<TabRow> {
+/// `most` 是這個範圍裡最大的那一個，長條照它的比例
+fn item_rows(tab: &Cleanup, group: &Group, (item, most): (&Item, u64), now: SystemTime) -> Vec<TabRow> {
     let id = format!("{ITEM}{}", item.path.display());
     let name = group
         .checkout
@@ -67,6 +73,7 @@ fn item_rows(tab: &Cleanup, group: &Group, item: &Item, now: SystemTime) -> Vec<
         text: name,
         // 時間寫在展開的說明裡：側欄最窄時兩個都放會把名稱擠斷
         detail: size_text(item.bytes),
+        meter: share(item.bytes, most),
         depth: 1,
         checked: group.offered(item).then(|| tab.checked(group, item, now)),
         icon: if item.origin.safe() { String::new() } else { "question".to_owned() },
@@ -81,7 +88,7 @@ fn item_rows(tab: &Cleanup, group: &Group, item: &Item, now: SystemTime) -> Vec<
     rows
 }
 
-fn group_rows(tab: &Cleanup, group: &Group, now: SystemTime) -> Vec<TabRow> {
+fn group_rows(tab: &Cleanup, group: &Group, most: u64, now: SystemTime) -> Vec<TabRow> {
     let id = key(group);
     let open = !tab.folded.contains(&id);
     let total: u64 = group.items.iter().map(|one| one.bytes).sum();
@@ -92,10 +99,14 @@ fn group_rows(tab: &Cleanup, group: &Group, now: SystemTime) -> Vec<TabRow> {
             branch => format!("{} · {branch}", folder(&one.path)),
         },
     );
+    // 認得的都選了才算勾著；沒有認得的不給勾
+    let mut known = group.items.iter().filter(|item| group.offered(item) && item.origin.safe()).peekable();
+    let checked = known.peek().is_some().then(|| known.all(|item| tab.checked(group, item, now)));
     let mut rows = vec![TabRow {
         id,
         text: name,
         detail: size_text(total),
+        checked,
         expanded: Some(open),
         strong: true,
         menu: vec![
@@ -108,7 +119,7 @@ fn group_rows(tab: &Cleanup, group: &Group, now: SystemTime) -> Vec<TabRow> {
     if open {
         let working = group.working.then(|| tr("An agent is working here, so nothing can be cleaned now").to_owned());
         rows.extend(working.into_iter().chain(group.problem.clone()).map(TabRow::note));
-        rows.extend(group.items.iter().flat_map(|item| item_rows(tab, group, item, now)));
+        rows.extend(group.items.iter().flat_map(|item| item_rows(tab, group, (item, most), now)));
         if group.small > 0 {
             rows.push(TabRow::note(trf!("Smaller than 1 MB, not listed: {count}", count = group.small)));
         }
@@ -121,7 +132,8 @@ pub(super) fn show(tab: &Cleanup) -> Response {
     let (groups, busy, moving, said) = tab.seen();
     // 什麼都沒有的不佔一列，除非有話要說
     let worth = |group: &&Group| !group.items.is_empty() || group.problem.is_some();
-    let rows: Vec<_> = groups.iter().filter(worth).flat_map(|group| group_rows(tab, group, now)).collect();
+    let most = groups.iter().flat_map(|group| &group.items).map(|one| one.bytes).max().unwrap_or_default();
+    let rows: Vec<_> = groups.iter().filter(worth).flat_map(|group| group_rows(tab, group, most, now)).collect();
     let selected = tab.selected(&groups, now);
     let size = |items: &[&Item]| size_text(items.iter().map(|one| one.bytes).sum());
     let all: Vec<&Item> = groups.iter().flat_map(|group| &group.items).collect();
@@ -133,11 +145,7 @@ pub(super) fn show(tab: &Cleanup) -> Response {
     };
     let filter =
         |id, title, place| Action { section: "where".to_owned(), ..Action::new(id, title).checked(tab.place == place) };
-    let clean = if selected.is_empty() {
-        tr("Move to Trash…").to_owned()
-    } else {
-        trf!("Move to Trash… ({size})", size = size(&selected))
-    };
+    let clean = Action::new("clean", tr("Move to Trash…")).checked(true).disabled(busy || selected.is_empty());
     Response {
         filters: vec![
             filter("folder", tr("This folder"), Place::Folder),
@@ -145,11 +153,8 @@ pub(super) fn show(tab: &Cleanup) -> Response {
             filter("home", tr("User folder"), Place::Home),
         ],
         corner: vec![Action::new("again", tr("Analyze again")).icon("refresh").disabled(busy)],
-        // 沒有東西可清時不畫：按不了的大按鈕只會把那句話往下推
-        commands: (!all.is_empty())
-            .then(|| Action::new("clean", clean).disabled(busy || selected.is_empty()))
-            .into_iter()
-            .collect(),
+        // 跟「選了多少」同一行；沒有東西可清時不畫
+        footer: (!all.is_empty()).then_some(clean).into_iter().collect(),
         lines: said.into_iter().chain([state]).collect(),
         rows,
         pending: busy,

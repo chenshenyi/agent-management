@@ -1,0 +1,41 @@
+// 各種輸入共用的計算：月曆的格子、日期對不對、選項的搜尋與勾選。由 `src/gui/inputs` 填
+
+export struct Day {
+    label: string,
+    // `YYYY-MM-DD`
+    date: string,
+    // 前後兩個月的
+    outside: bool,
+    today: bool,
+    chosen: bool,
+    // 鍵盤停在這一天
+    current: bool,
+}
+
+export struct Month {
+    title: string,
+    weekdays: [string],
+    days: [Day],
+}
+
+export struct InputOption {
+    id: string,
+    text: string,
+    // 旁邊的小字，搜尋時也看
+    detail: string,
+}
+
+export global Inputs {
+    // `at` 那一天所在的月份，六個禮拜；`value` 是選到的
+    pure callback month(string, string) -> Month;
+    // 往後幾天、幾個月；不是日期就從今天算
+    pure callback step(string, int, int) -> string;
+    // 空的也算對
+    pure callback dated(string) -> bool;
+    pure callback matching([InputOption], string) -> [InputOption];
+    // 值是逗號隔開的代號（只能選一個的就是那一個）
+    pure callback has(string, string) -> bool;
+    pure callback flip(string, string) -> string;
+    // 選到的寫成一行；沒有是空的
+    pure callback chosen([InputOption], string) -> string;
+}

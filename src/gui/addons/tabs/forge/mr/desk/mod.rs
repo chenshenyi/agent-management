@@ -349,7 +349,7 @@ impl Desk {
 /// 改到一半時的篩選框與兩顆按鈕
 pub(super) fn filter(hand: &Hand) -> Option<Field> {
     let (_, picking) = hand.editing.as_ref()?;
-    Some(Field::text(FILTER, tr("Filter labels, people and milestones"), &picking.filter))
+    Some(Field::search(FILTER, tr("Filter labels, people and milestones"), &picking.filter))
 }
 
 pub(super) fn save_buttons() -> Vec<Action> {

@@ -1,0 +1,55 @@
+// 整數：加減的按鈕中間夾著數字，不能打字
+
+import { IconButton } from "../button.slint";
+import { Theme } from "../../theme.slint";
+
+export component Stepper inherits Rectangle {
+    in property <int> value;
+    in property <int> least: 0;
+    in property <int> most: 2147483647;
+    in property <string> label;
+    callback changed-to(int);
+    function step(by: int) {
+        if (root.value + by >= root.least && root.value + by <= root.most) {
+            root.changed-to(root.value + by);
+        }
+    }
+    accessible-role: spinbox;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.least;
+    accessible-value-maximum: root.most;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    width: 88px;
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
+    background: Theme.input;
+    HorizontalLayout {
+        padding: 1px;
+        IconButton {
+            icon: @image-url("../../icons/minus.svg");
+            label: @tr("One fewer");
+            enabled: root.value > root.least;
+            height: parent.height - 2px;
+            clicked => { root.step(-1); }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.value;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        IconButton {
+            icon: @image-url("../../icons/plus.svg");
+            label: @tr("One more");
+            enabled: root.value < root.most;
+            height: parent.height - 2px;
+            clicked => { root.step(1); }
+        }
+    }
+}

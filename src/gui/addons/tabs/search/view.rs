@@ -6,7 +6,7 @@ use am_core::locale::tr;
 use am_explorer::results::{self, Row};
 use am_explorer::search::Match;
 use am_explorer::template;
-use am_plugin::{Action, Field, Segment, TabRow};
+use am_plugin::{Action, Field, Kind, Segment, TabRow};
 
 fn match_row(search: &Search, path: &str, depth: usize, found: &Match, replacing: bool) -> TabRow {
     let key = format!("{path}:{}", found.line);
@@ -112,7 +112,7 @@ pub(super) fn fields(search: &Search) -> Vec<Field> {
             Action::new("case", tr("Match case")).icon("case").checked(own.case_sensitive),
             Action::new("regex", "Regex").icon("regex").checked(own.regex),
         ],
-        ..Field::text("query", tr("Search contents (Enter)"), &own.query)
+        ..Field::search("query", tr("Search contents (Enter)"), &own.query)
     }];
     if own.expanded() {
         found.push(Field {
@@ -123,8 +123,8 @@ pub(super) fn fields(search: &Search) -> Vec<Field> {
                 &own.replacement,
             )
         });
-        found.push(Field::text("include", tr("Only in: *.rs, src/**"), &own.include));
-        found.push(Field::text("exclude", tr("Exclude: docs/, *.lock"), &own.exclude));
+        found.push(Field::named(Kind::Text, "include", tr("Only in"), &own.include).example("*.rs, src/**"));
+        found.push(Field::named(Kind::Text, "exclude", tr("Exclude"), &own.exclude).example("docs/, *.lock"));
     }
     found
 }

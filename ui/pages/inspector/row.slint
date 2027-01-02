@@ -157,11 +157,28 @@ component Line inherits Rectangle {
                 }
             }
         }
+        if root.entry.meter >= 0: Rectangle {
+            width: 40px;
+            Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.hover;
+                clip: true;
+                Rectangle {
+                    x: 0px;
+                    width: max(2px, parent.width * root.entry.meter / 100);
+                    border-radius: 2px;
+                    background: root.mark == Theme.text ? Theme.accent.with-alpha(0.55) : root.mark;
+                }
+            }
+        }
         if root.entry.detail != "": Text {
             text: root.entry.detail;
             // 按鈕多、側欄窄時先縮這裡，不把按鈕擠出去
-            min-width: min(self.preferred-width, 72px);
+            // 有長條的一樣寬，長條才對齊在同一欄
+            min-width: root.entry.meter >= 0 ? 60px : min(self.preferred-width, 72px);
             max-width: root.title ? 100000px : max(72px, root.width * 0.4);
+            horizontal-alignment: root.entry.meter >= 0 ? right : left;
             horizontal-stretch: root.title ? 1 : 0;
             overflow: elide;
             color: root.entry.detail-tone == "" ? Theme.tertiary : Theme.tone(root.entry.detail-tone);

@@ -17,7 +17,7 @@ use am_core::trf;
 use am_forge::Forge;
 use am_forge::tracker::choices::{Choices, choices};
 use am_forge::tracker::issue::{self, Detail, Ticket};
-use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
+use am_plugin::{Action, Jump, Method, Plugin, Query, Response, several};
 use edit::Editing;
 use page::{PAGE, Page};
 
@@ -217,8 +217,7 @@ impl Issues {
                 tr("An issue needs a title and a description").clone_into(&mut response.message);
                 return;
             }
-            let split = draft.labels.split(',').map(str::trim).filter(|one| !one.is_empty());
-            let labels: Vec<String> = split.map(str::to_owned).collect();
+            let labels: Vec<String> = several(&draft.labels).map(str::to_owned).collect();
             let mut lines = vec![draft.title.clone()];
             lines.extend((!labels.is_empty()).then(|| trf!("labels: {labels}", labels = labels.join(tr(", ")))));
             let milestone = draft.milestone.trim().to_owned();
@@ -380,7 +379,13 @@ impl Plugin for Issues {
         if editing {
             pending |= edit::form(self, (&top, forge), refresh, &mut response);
         } else {
-            view::form(self, state, &mut response);
+            let (asking, offered) = if self.draft.is_some() {
+                self.shelf.offered(&top, forge, refresh, &mut response.lines)
+            } else {
+                (false, Choices::default())
+            };
+            pending |= asking;
+            view::form(self, state, &offered, &mut response);
             response.filters = view::filters(self);
             response.toggles = sites(&self.context, &top, forge);
         }

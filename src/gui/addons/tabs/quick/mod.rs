@@ -13,12 +13,11 @@ use crate::actions::quick::launch::{self, Standing};
 use crate::actions::{Context, quick};
 use crate::gui::addons::tabs::{directory, folder};
 use crate::model::quick::Quick;
-use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
-use am_plugin::{Action, Choice, Choose, Confirm, Jump, Method, Plugin, Query, Response};
-use form::{Chosen, Form};
+use am_plugin::{Action, Choose, Confirm, Jump, Method, Plugin, Query, Response};
+use form::Form;
 
 pub struct Commands {
     context: Context,
@@ -102,31 +101,6 @@ impl Commands {
         })
     }
 
-    /// session 的標題；不在了就只看得到代號
-    fn title(&self, id: &str) -> String {
-        self.context.store.get(id).ok().flatten().map_or_else(|| id.to_owned(), |one| one.title)
-    }
-
-    /// 挑固定送給哪個 session；已經挑過的改回不固定，不用問
-    fn receivers(&mut self) -> Outcome<Option<Choose>> {
-        if self.form.as_mut().is_none_or(|form| form.to.take().is_some()) {
-            return Ok(None);
-        }
-        let option = |one: Session| Choice {
-            id: one.id,
-            text: one.title,
-            detail: one.directory.display().to_string(),
-            depth: 0,
-        };
-        Ok(Some(Choose {
-            title: tr("Send it to which session?").to_owned(),
-            options: self.context.store.list()?.into_iter().map(option).collect(),
-            folders: None,
-            action: "send-to".to_owned(),
-            ..Choose::default()
-        }))
-    }
-
     /// 列著哪裡的：這個資料夾與上層的，或全部
     fn place<'here>(&self, directory: &'here Path) -> Option<&'here Path> {
         (!self.all).then_some(directory)
@@ -148,7 +122,7 @@ impl Commands {
             Some("edit") => {
                 let one = quick::get(&self.context, item)?;
                 let launch = launch::standing(&self.context, &launch::cards(&self.context)?, &one) != Standing::Off;
-                self.open(Form::edit(&one, |id| self.title(id)), launch);
+                self.open(Form::edit(&one), launch);
             }
             Some("cancel") => self.form = None,
             Some("all") => self.all = !self.all,
@@ -172,15 +146,6 @@ impl Commands {
                 out.confirm = Some(emptying(quick::deleted(&self.context, self.place(directory))?.len()));
             }
             Some("confirm-empty") => quick::empty(&self.context, self.place(directory))?,
-            // 取消勾選不必問；勾了要挑是哪一個
-            Some("form:to") => out.choose = self.receivers()?,
-            Some("send-to") => {
-                let id = input();
-                let title = self.title(&id);
-                if let Some(form) = &mut self.form {
-                    form.to = Some(Chosen { id, title });
-                }
-            }
             Some(other) => self.fill(other, input())?,
         }
         Ok(out)
@@ -202,7 +167,7 @@ impl Commands {
 
     fn show(&self, directory: &Path, message: String) -> Outcome<Response> {
         if let Some(form) = &self.form {
-            return Ok(form.show(message));
+            return Ok(form.show(&self.context.store.list()?, message));
         }
         let rows = rows::list(&self.context, self.place(directory), &self.expanded)?;
         let footer = rows.is_empty().then(|| Action::new("new", tr("New quick command…")));

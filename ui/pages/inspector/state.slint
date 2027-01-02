@@ -1,5 +1,6 @@
 // 右側欄與中間欄檔案畫面的內容與事件；由 src/gui/inspector/ 填寫
 
+import { InputOption } from "../../controls/choice/inputs.slint";
 import { MenuChoice } from "../../controls/button.slint";
 import { MenuEntry } from "../../controls/popup/entry.slint";
 import { FilterOption } from "../../controls/filter/menu.slint";
@@ -86,15 +87,21 @@ export struct ExternalColumn {
     text: string,
 }
 
-// 輸入框之外的欄位；text 是使用者打的
+// 輸入框之外的欄位；text 是使用者打的或選的
 export struct ExternalField {
     id: string,
+    // text、search、number、date、choice、choices
+    kind: string,
+    // 上面的標題，空的沒有
+    label: string,
+    optional: bool,
+    options: [InputOption],
+    min: int,
+    max: int,
     placeholder: string,
     text: string,
     multiline: bool,
     tall: bool,
-    // 說明在左邊、只放得下幾個字的小框；`inner` 是它兩邊的按鈕
-    narrow: bool,
     // 輸入框裡面靠右的圖示開關與後面的文字按鈕
     inner: [ExternalAction],
     buttons: [ExternalAction],
@@ -141,6 +148,8 @@ export struct ExternalRow {
     detail: string,
     // 右邊小字的語意色；空的是淡色
     detail-tone: string,
+    // 小字前面的長條佔幾 %；-1 沒有
+    meter: int,
     depth: int,
     // -1 沒有勾選框，0 沒勾，1 勾了
     check: int,
