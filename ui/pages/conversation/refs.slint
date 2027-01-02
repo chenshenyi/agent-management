@@ -1,0 +1,79 @@
+// 訊息附的引用與附件：一個一列，點了打開它
+import { Theme } from "../../theme.slint";
+import { Icon } from "../../controls/button.slint";
+import { Icons } from "../../controls/popup/entry.slint";
+import { PathText } from "../../controls/path.slint";
+
+export struct RefEntry {
+    // `Icons.of` 的名稱
+    icon: string,
+    label: string,
+    // 路徑、資料夾或網址；跟名稱一樣時是空的
+    detail: string,
+    opens: bool,
+}
+
+component RefRow inherits Rectangle {
+    in property <RefEntry> entry;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.radius-small;
+    background: root.entry.opens && touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-enabled: root.entry.opens;
+    accessible-label: root.entry.label;
+    accessible-action-default => { if root.entry.opens { root.clicked(); } }
+    min-width: 0px;
+    // 自己定位：名稱最寬多少看這一列多寬，不能反過來撐開它
+    HorizontalLayout {
+        x: 0px;
+        width: root.width;
+        height: root.height;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        Icon {
+            icon: Icons.of(root.entry.icon);
+            tint: Theme.secondary;
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.entry.label;
+            color: root.entry.opens ? Theme.accent : Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: root.entry.detail == "" ? 10000px : root.width * 0.6;
+        }
+        // 放不下時省略前面：後面那一段才分得出是哪一個
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            PathText {
+                x: 0px;
+                width: parent.width;
+                y: (parent.height - self.height) / 2;
+                text: root.entry.detail;
+                tint: Theme.tertiary;
+            }
+        }
+    }
+    touch := TouchArea {
+        enabled: root.entry.opens;
+        mouse-cursor: root.entry.opens ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component RefList inherits VerticalLayout {
+    in property <[RefEntry]> entries;
+    callback open(int);
+    accessible-role: list;
+    accessible-label: @tr("Attached to your message");
+    spacing: 2px;
+    for entry[index] in root.entries: RefRow {
+        entry: entry;
+        clicked => { root.open(index); }
+    }
+}

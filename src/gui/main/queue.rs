@@ -14,6 +14,7 @@ use crate::actions::Context;
 use crate::actions::session::queue::{self, Chosen};
 use crate::model::session::Session;
 use crate::model::session::queue::Queued;
+use am_chat::refs;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 
@@ -22,7 +23,7 @@ pub fn row(one: &Queued) -> QueuedMessage {
     let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let names: Vec<String> = one.attachments.iter().map(|path| name(path)).collect();
     QueuedMessage {
-        summary: one.prompt.lines().next().unwrap_or_default().into(),
+        summary: refs::summary(&one.prompt).lines().next().unwrap_or_default().into(),
         text: one.prompt.as_str().into(),
         attachments: names.join(tr(", ")).into(),
         selected: false,

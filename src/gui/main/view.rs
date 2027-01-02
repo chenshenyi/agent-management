@@ -393,7 +393,13 @@ pub fn apply(
     let plan = frame.detail.as_ref().and_then(|one| one.plan.as_deref());
     turns::show(window, page);
     goal::show(window, page.goal.as_ref());
-    reply::show(replies, window, (&page.question, &page.replies, plan.unwrap_or_default()), &directory, languages);
+    reply::show(
+        replies,
+        window,
+        (&page.question, &page.refs, &page.replies, plan.unwrap_or_default()),
+        &directory,
+        languages,
+    );
     tasks::show(window, frame.detail.as_ref().map_or(&[], |one| &one.tasks));
     context_usage::show(window, page.fill);
     let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));

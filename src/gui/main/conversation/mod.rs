@@ -3,6 +3,7 @@
 pub mod context;
 mod diagram;
 pub mod goal;
+mod links;
 mod logs;
 pub mod quote;
 pub mod reply;

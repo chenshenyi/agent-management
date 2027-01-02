@@ -7,6 +7,7 @@ import { PopupCard } from "../../controls/popup/popup-card.slint";
 import { Body, Caption } from "../../controls/field.slint";
 import { Features } from "../features.slint";
 import { Markdown, Reply } from "markdown.slint";
+import { RefEntry, RefList } from "refs.slint";
 
 export struct TurnEntry {
     // 第幾問（從 1 起）
@@ -28,6 +29,9 @@ export global Conversation {
     // 目前是第幾頁（從 0 起）
     in-out property <int> current;
     in property <string> question;
+    // 這一問附的引用與附件（不在 question 裡）
+    in property <[RefEntry]> refs;
+    callback open-ref(int);
     // 很長的訊息展開著；換頁或換 session 就收回去
     in-out property <bool> expanded;
     // 這一頁的回覆原文（沒排版時用）
@@ -187,7 +191,8 @@ export component Question inherits Card {
         }
         // 很長的訊息先露出開頭，按了才展開；不在框裡另外捲。
         // 裡面的東西都自己定位：要不要有按鈕看文字多高，文字多高看寬度，按鈕不能再影響寬度
-        shown := Rectangle {
+        // 只附了東西、沒打字的沒有這一塊
+        if Conversation.question != "": shown := Rectangle {
             min-width: 0px;
             // 只多出一兩行就不收，免得展開也沒多看到什麼
             private property <bool> long: body.preferred-height > 200px;
@@ -228,6 +233,10 @@ export component Question inherits Card {
                 kind: ButtonStyle.ghost;
                 clicked => { Conversation.expanded = !Conversation.expanded; }
             }
+        }
+        if Conversation.refs.length > 0: RefList {
+            entries: Conversation.refs;
+            open(index) => { Conversation.open-ref(index); }
         }
     }
 }

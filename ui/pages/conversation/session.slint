@@ -105,7 +105,7 @@ export component DetailPane inherits Rectangle {
     private property <bool> working: detail.running || root.sending;
     // 還沒有任何對話的新 session
     private property <bool> blank: detail.idle && !root.working && !detail.in-terminal && !Conversation.loading
-        && Conversation.entries.length == 0 && Conversation.question == "" && Conversation.answer == ""
+        && Conversation.entries.length == 0 && Conversation.question == "" && Conversation.refs.length == 0 && Conversation.answer == ""
         && detail.queued.length == 0 && !detail.planned && detail.notice == "" && !Goals.adding;
 
     // 回覆與輸入框同寬；視窗再寬也不讓一行字拉太長
@@ -131,7 +131,7 @@ export component DetailPane inherits Rectangle {
                 padding-right: 1px;
                 // 排隊清單蓋住的那一段留白，最後的內容才捲得出來
                 padding-bottom: floating.height;
-                if Conversation.question != "": Question { }
+                if Conversation.question != "" || Conversation.refs.length > 0: Question { }
                 if Conversation.earlier > 0: HorizontalLayout {
                     alignment: center;
                     ActionButton {

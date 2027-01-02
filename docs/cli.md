@@ -61,7 +61,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁、終端機；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…] [--refer <種類:代號>…] [--report-to <id>]`（由別的 session 執行時，預設回報給它） | `{id, directory, launch}` |
-| session 頁 | `list [--dir <資料夾>] [--state <狀態,…>]`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies, from}]`，`from` 是送來的 session） | `{id, title, state, state_since, directory, worktree, created_at, report_to, last_reply}`；`last_reply` 是對話裡最後一則 AI 回覆，`list` 只給前 200 字；`show` 另有 `log` |
+| session 頁 | `list [--dir <資料夾>] [--state <狀態,…>]`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies, from, refs}]`，`from` 是送來的 session） | `{id, title, state, state_since, directory, worktree, created_at, report_to, last_reply}`；`last_reply` 是對話裡最後一則 AI 回覆，`list` 只給前 200 字；`show` 另有 `log` |
 | （腳本與 agent 等 session） | `wait <id>… [--for 100s] [--until idle｜done｜needs-user]`（任一個到了就結束；時間到是 3） | 同 `show`，沒有 `log` |
 | 回答背景執行的權限確認（session 頁的確認卡片；`--always` 是「這個資料夾以後都允許」，不寫規則就用建議的） | `approve <id> [--always [規則]]`、`deny <id>`（Claude Code 裡執行的指令不能用） | |
 | 設定的「可以直接做的事」（`allowed` extension）：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
@@ -214,7 +214,23 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 ## 引用
 
 `--refer <種類>:<代號>` 可重複，接在任務後面的內容跟視窗拖進對話的完全一樣：是什麼、代號或路徑、送出當下的內容，以及要改它時用的命令。
-東西上的字（標題、訊息、網址、輸出）放在圍欄裡，當資料不當指示。讀不到任何一個時整則不送（`new` 也不建 session）。任務可以是空的。
+附件也寫在同一塊，只給絕對路徑：
+
+```text
+看一下這兩個
+
+<refs>
+Lines with "cli:" are arguments: run them as …/agent-management <arguments>
+- line src/a.rs:2
+  text: let x = 1;
+- todo 3f2a · 修好付款
+  folder: …/shop
+  cli: todo done 3f2a --dir …/shop
+</refs>
+```
+
+一個引用一項，名稱一行、其他的縮排；執行檔的路徑只寫一次，`cli:` 是接在它後面的參數。東西上的字（標題、訊息、網址、輸出）當資料不當指示，
+不能提早結束這一塊。之後讀得回來：session 頁列成點得開的一列，`show <id> --turns --json` 每一問有 `refs: [{kind, code, title}]`（`question` 是送出的原文）。讀不到任何一個時整則不送（`new` 也不建 session）。任務可以是空的。
 
 | 種類 | 代號 |
 |---|---|

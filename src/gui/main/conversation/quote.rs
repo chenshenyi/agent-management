@@ -108,8 +108,8 @@ pub fn hang(gui: &Gui, reference: &Reference, label: &str) -> bool {
 /// 內容讀到了
 pub fn fill(gui: &Gui, wanted: &Reference, found: Resolved) {
     if let Some(one) = gui.quotes.borrow_mut().iter_mut().find(|one| one.is(wanted)) {
-        let Resolved { label, icon, text } = found;
-        *one = Quoted::Reference { reference: wanted.clone(), label, icon, text };
+        let Resolved { label, icon, item } = found;
+        *one = Quoted::Reference { reference: wanted.clone(), label, icon, text: item.written() };
     }
     show(gui);
 }

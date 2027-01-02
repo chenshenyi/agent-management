@@ -7,6 +7,10 @@ use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 /// 連結的位址開頭；後面是 `file` 回傳的編號
 pub const FILE_LINK: &str = "am-file:";
 
+/// 一段路徑最多看幾個字、試幾種長度
+const LONGEST: usize = 300;
+const LENGTHS: usize = 24;
+
 /// ASCII 標點全部加反斜線，原文才不會被當成 markdown 或 HTML
 #[must_use]
 pub fn escape(text: &str) -> String {
@@ -53,6 +57,33 @@ fn paths(text: &str) -> Vec<Range<usize>> {
     found
 }
 
+/// 絕對路徑裡可能有空格或其他文字：從這裡開始、可能是一整段路徑的各種長度，長的在前
+fn whole(text: &str, begin: usize) -> Vec<Range<usize>> {
+    let rest = text.get(begin..).unwrap_or_default();
+    if !(rest.starts_with("~/") || rest.starts_with('/')) {
+        return Vec::new();
+    }
+    let mut ends = Vec::new();
+    let mut before = '/';
+    for (at, letter) in rest.char_indices().take(LONGEST).chain([(rest.len(), ' ')]) {
+        if ends.len() == LENGTHS {
+            break;
+        }
+        // 空格、標點，或英文接到其他文字的地方，都可能是路徑的結尾
+        if part_of_path(before) && !part_of_path(letter) || before.is_alphanumeric() && !letter.is_alphanumeric() {
+            let word = rest.get(..at).unwrap_or_default().trim_end_matches(['.', ':', '-', '#', ' ']);
+            ends.push(begin..begin.saturating_add(word.len()));
+        }
+        if matches!(letter, '\n' | '<' | '>' | '|' | '"' | '`') {
+            break;
+        }
+        before = letter;
+    }
+    ends.dedup();
+    ends.reverse();
+    ends
+}
+
 fn colored(text: &str, color: &str) -> String {
     format!("<font color=\"{color}\">{}</font>", escape(text))
 }
@@ -74,7 +105,7 @@ pub fn decorate(source: &str, code_color: &str, mut file: impl FnMut(&str) -> Op
             if destination.starts_with('#') {
                 // 指到同一份裡的標題：畫面跳不過去，不畫成點了沒反應的連結
                 changes.push((whole, escape(&label)));
-            } else if !destination.contains("://")
+            } else if (!destination.contains("://") || destination.starts_with("file://"))
                 && let Some(index) = file(&destination)
             {
                 changes.push((whole, link(&escape(&label), index)));
@@ -91,9 +122,16 @@ pub fn decorate(source: &str, code_color: &str, mut file: impl FnMut(&str) -> Op
             if let Some((_, _, label)) = &mut inside {
                 label.push_str(text);
             } else if source.get(range.clone()) == Some(text.as_ref()) {
-                for found in paths(text) {
-                    let word = text.get(found.clone()).unwrap_or_default();
-                    if let Some(index) = file(word) {
+                let mut done = 0;
+                for near in paths(text) {
+                    if near.start < done {
+                        continue;
+                    }
+                    let lengths = whole(text, near.start).into_iter().chain([near]);
+                    let known = lengths.filter_map(|one| Some((file(text.get(one.clone())?)?, one))).next();
+                    if let Some((index, found)) = known {
+                        done = found.end;
+                        let word = text.get(found.clone()).unwrap_or_default();
                         let start = range.start.saturating_add(found.start);
                         let end = range.start.saturating_add(found.end);
                         changes.push((start..end, link(&escape(word), index)));
@@ -132,6 +170,18 @@ mod tests {
         assert_eq!(location("a.rs#L3-L9"), ("a.rs", 3));
         assert_eq!(location("a.rs:12:4"), ("a.rs", 12));
         assert_eq!(location("std::fs"), ("std::fs", 0));
+    }
+
+    #[test]
+    fn an_absolute_path_is_taken_whole_even_with_spaces() {
+        let places = ["/a b/c d.txt", "/a b/c d.txt:12", "~/我的 文件/x.md", "/a b"];
+        let shown = |source| decorate(source, "#111111", |name| places.iter().position(|one| *one == name));
+        assert_eq!(shown("see /a b/c d.txt and go"), "see [\\/a b\\/c d\\.txt](am-file:0) and go");
+        assert_eq!(shown("在 /a b/c d.txt:12。"), "在 [\\/a b\\/c d\\.txt\\:12](am-file:1)。");
+        assert_eq!(shown("看~/我的 文件/x.md，"), "看[\\~\\/我的 文件\\/x\\.md](am-file:2)，");
+        assert_eq!(shown("in /a b."), "in [\\/a b](am-file:3).");
+        assert_eq!(shown("[x](file:///a%20b)"), "[x](file:///a%20b)");
+        assert_eq!(shown("他/她 and /usage"), "他/她 and /usage");
     }
 
     #[test]

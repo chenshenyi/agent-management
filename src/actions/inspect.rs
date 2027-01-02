@@ -20,6 +20,7 @@ use am_explorer::git::changes::{self, Change, Status};
 use am_explorer::git::history::{self, Commit};
 use am_explorer::git::prompt;
 use am_explorer::outline::{Line, outline};
+use am_explorer::picture;
 use am_explorer::replace::{self, Replacement, Scope};
 use am_explorer::search::Query;
 use am_git::{changes as worktree, history as commits, remote};
@@ -206,6 +207,11 @@ pub fn reveal(file: &Path) -> Outcome {
     let status = paths::command("open").arg("-R").arg(file).status();
     let status = status.map_err(|error| Problem::io(tr("open"), file, &error))?;
     if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open {file}", file = file.display()))) }
+}
+
+/// 中間區看得了：文字、圖片、PDF 或表格
+pub fn readable(file: &Path) -> bool {
+    file.is_file() && (picture::kind(file).is_some() || am_table::kind(file).is_some() || is_plain_text(file))
 }
 
 /// 前 8 KB 沒有 NUL 就當純文字

@@ -12,7 +12,7 @@ use jiff::tz::TimeZone;
 use slint::ComponentHandle as _;
 
 use super::logs::Logs;
-use super::{goal, quote, reply};
+use super::{goal, links, quote, reply};
 use crate::actions::Context;
 use crate::actions::conversation::context::{self, Fill};
 use crate::actions::session::peers;
@@ -22,6 +22,7 @@ use crate::gui::{Gui, inspector};
 use crate::model::session::State;
 use crate::model::session::store::PROMPT;
 use am_chat::goal::Goal;
+use am_chat::refs::{self, Item};
 use am_chat::turns::{self, Log, Turn};
 use am_core::locale::tr;
 use am_core::trf;
@@ -76,7 +77,9 @@ pub struct Page {
     /// 從最新往回
     pub entries: Arc<[TurnEntry]>,
     pub index: usize,
+    /// 使用者自己的話；附的引用另外放
     pub question: String,
+    pub refs: Vec<Item>,
     /// 前面的問答還在讀
     pub partial: bool,
     pub replies: Vec<String>,
@@ -109,7 +112,7 @@ fn entries(turns: &[&Turn]) -> Vec<TurnEntry> {
     let rows = turns.iter().enumerate().map(|(row, turn)| TurnEntry {
         number: i32::try_from(row.saturating_add(1)).unwrap_or(i32::MAX),
         time: time(turn).into(),
-        text: worded(&turn.question).into(),
+        text: worded(&refs::summary(&turn.question)).into(),
     });
     rows.rev().collect()
 }
@@ -215,11 +218,13 @@ impl Conversations {
         let found = cached(cache, &all);
         let replies = turn.map_or(&[][..], |one| &one.replies);
         let start = windowed(shown, index, replies, mem::take(earlier));
+        let (question, refs) = turn.map_or_default(|one| refs::split(&one.question));
         let page = Page {
             paged: true,
             entries: found,
             index,
-            question: turn.map_or_default(|one| worded(&one.question)),
+            question: worded(question),
+            refs,
             partial: *partial,
             replies: limited(replies.get(start..).unwrap_or_default()),
             earlier: start,
@@ -284,11 +289,13 @@ pub fn show(window: &AppWindow, page: &Page) {
     conversation.set_loading(page.partial);
     conversation.set_earlier(i32::try_from(page.earlier).unwrap_or(i32::MAX));
     conversation.set_question(page.question.as_str().into());
+    links::show(window, &page.refs);
     conversation.set_answer(page.replies.join("\n\n").into());
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     reply::bind(window, gui);
+    links::bind(window, gui);
     quote::bind(window, gui);
     goal::bind(window, gui);
     let copied = Rc::clone(gui);

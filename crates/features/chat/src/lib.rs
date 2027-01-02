@@ -7,6 +7,7 @@ pub mod context;
 pub mod export;
 pub mod goal;
 pub mod quote;
+pub mod refs;
 pub mod rules;
 pub mod search;
 pub mod transcripts;

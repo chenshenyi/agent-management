@@ -41,8 +41,8 @@ pub(super) fn file(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     if !path.is_file() {
         return Err(gone(reference));
     }
-    let text = ask.write(tr("Referenced file"), &[("path", &ask.shown(&path))], &[])?;
-    Ok(Resolved { label: name(&path), icon: "file", text })
+    let item = Ask::item("file", (&ask.shown(&path), ""), &[], &[]);
+    Ok(Resolved { label: name(&path), icon: "file", item })
 }
 
 /// 資料夾；是 git 的工作目錄就帶分支
@@ -53,17 +53,17 @@ pub(super) fn folder(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> 
     }
     let shown = ask.shown(&path);
     let checkout = am_git::toplevel(&path).is_some_and(|top| top == path);
-    let (heading, icon) = match (checkout, path.join(".git").is_file()) {
-        (false, _) => (tr("Referenced folder"), "folder"),
-        (true, false) => (tr("Referenced repo"), "repository"),
-        (true, true) => (tr("Referenced worktree"), "worktree"),
+    let (git, icon) = match (checkout, path.join(".git").is_file()) {
+        (false, _) => ("", "folder"),
+        (true, false) => ("repo", "repository"),
+        (true, true) => ("worktree", "worktree"),
     };
     let branch = if checkout { changes::branch(&path) } else { String::new() };
     let full = path.display().to_string();
     let status = vec!["git", "status", "--dir", &full];
     let commands = if checkout && ask.context.enabled("git") { vec![status] } else { Vec::new() };
-    let text = ask.write(heading, &[("path", &shown), ("branch", &branch)], &commands)?;
-    Ok(Resolved { label: name(&path), icon, text })
+    let item = Ask::item("folder", (&shown, ""), &[("git", git), ("branch", &branch)], &commands);
+    Ok(Resolved { label: name(&path), icon, item })
 }
 
 /// `路徑:行號`
@@ -79,10 +79,8 @@ pub(super) fn line(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let content = String::from_utf8_lossy(&bytes);
     let index = number.parse::<usize>().ok().and_then(|one| one.checked_sub(1));
     let found = index.and_then(|index| content.lines().nth(index)).ok_or_else(|| gone(reference))?;
-    let facts = [("path", ask.shown(&path)), ("line", number.to_owned()), ("text", found.to_owned())];
-    let facts = facts.each_ref().map(|(key, value)| (*key, value.as_str()));
-    let text = ask.write(tr("Referenced line"), &facts, &[])?;
-    Ok(Resolved { label: format!("{}:{number}", name(&path)), icon: "search", text })
+    let item = Ask::item("line", (&format!("{}:{number}", ask.shown(&path)), ""), &[("text", found)], &[]);
+    Ok(Resolved { label: format!("{}:{number}", name(&path)), icon: "search", item })
 }
 
 /// `[區塊:]路徑`
@@ -110,13 +108,15 @@ pub(super) fn change(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> 
     let indexed = vec!["git", "diff", &relative, "--staged", "--dir", &place];
     let commands: Vec<Vec<&str>> = [unstaged.map(|_| plain), staged.map(|_| indexed)].into_iter().flatten().collect();
     let shown = ask.shown(&full);
-    let facts = [("path", shown.as_str()), ("staged", letter(staged)), ("unstaged", letter(unstaged))];
-    let text = ask.write(tr("Referenced change"), &facts, &commands)?;
-    Ok(Resolved { label: name(&full), icon: "git", text })
+    let facts = [("staged", letter(staged)), ("unstaged", letter(unstaged))];
+    let item = Ask::item("change", (&shown, ""), &facts, &commands);
+    Ok(Resolved { label: name(&full), icon: "git", item })
 }
 
 /// 最多列幾個改到的檔案
 const LISTED: usize = 100;
+/// hash 寫幾個字：大 repo 也夠分，不必整串
+const SHORT: usize = 12;
 
 pub(super) fn commit(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     needs(ask.context, &["git", "blame"])?;
@@ -133,16 +133,11 @@ pub(super) fn commit(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> 
     }
     let author = format!("{} {}", info.author, info.date);
     let top = target.repository()?.display().to_string();
-    let facts = [
-        ("repo", top.clone()),
-        ("hash", info.hash.clone()),
-        ("author", author),
-        ("message", info.message.clone()),
-        ("files", files.join("\n")),
-    ];
-    let facts = facts.each_ref().map(|(key, value)| (*key, value.as_str()));
-    let text = ask.write(tr("Referenced commit"), &facts, &[vec!["git", "show", &info.hash, "--dir", &top]])?;
-    let short: String = info.hash.chars().take(7).collect();
-    let subject = info.message.lines().next().unwrap_or_default();
-    Ok(Resolved { label: format!("{short} {subject}"), icon: "git", text })
+    let short: String = info.hash.chars().take(SHORT).collect();
+    let (subject, body) = info.message.split_once('\n').unwrap_or((&info.message, ""));
+    let facts = [("repo", top.as_str()), ("author", &author), ("message", body.trim()), ("files", &files.join("\n"))];
+    let commands = [vec!["git", "show", &short, "--dir", &top]];
+    let item = Ask::item("commit", (&short, subject), &facts, &commands);
+    let label: String = short.chars().take(7).collect();
+    Ok(Resolved { label: format!("{label} {subject}"), icon: "git", item })
 }

@@ -17,7 +17,7 @@ mod scan;
 mod settings;
 mod web;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
@@ -28,7 +28,7 @@ use slint::{ComponentHandle as _, ModelRc, VecModel};
 use super::menus::install;
 use super::ui::{
     AppWindow, Attach, Conversation, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption,
-    Inspector, Pick, QueuedMessage, QuoteTag, TurnEntry,
+    Inspector, Pick, QueuedMessage, QuoteTag, RefEntry, TurnEntry,
 };
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
@@ -355,6 +355,34 @@ fn the_jump_to_the_latest_turn_stays_in_place_when_already_there() {
     assert_eq!(enabled, Some(true));
     conversation.set_current(2);
     assert_eq!(jump(), (Some(false), place));
+}
+
+#[test]
+fn what_is_attached_to_a_message_is_listed_under_it_and_opens() {
+    let window = window();
+    window.set_detail(Detail { id: "a".into(), ..Detail::default() });
+    let conversation = window.global::<Conversation<'_>>();
+    let entry = |label: &str, opens| RefEntry {
+        icon: "file".into(),
+        label: label.into(),
+        detail: "a/very/long/path/".repeat(20).into(),
+        opens,
+    };
+    conversation.set_refs(ModelRc::new(VecModel::from(vec![entry("a.rs:3", true), entry("note", false)])));
+    let opened = Rc::new(Cell::new(-1));
+    let seen = Rc::clone(&opened);
+    conversation.on_open_ref(move |index| seen.set(index));
+    update_timers_and_animations();
+    let card = ElementHandle::find_by_element_type_name(&window, "Question").next().unwrap();
+    let rows: Vec<_> = ElementHandle::find_by_element_type_name(&window, "RefRow").collect();
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert!(row.size().width <= card.size().width && row.size().height >= HIT, "{:?}", row.size());
+    }
+    rows[1].invoke_accessible_default_action();
+    assert_eq!(opened.get(), -1, "沒有地方可以打開");
+    rows[0].invoke_accessible_default_action();
+    assert_eq!(opened.get(), 0);
 }
 
 #[test]

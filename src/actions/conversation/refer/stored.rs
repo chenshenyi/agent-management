@@ -9,13 +9,18 @@ use crate::actions::{edit, heavy, quick, todo};
 use crate::model::plugins::icon;
 use crate::model::quick::Job;
 use crate::model::quick::schedule::Schedule;
-use am_core::locale::tr;
+use am_chat::refs;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Method, Query};
 
 /// 佇列指令帶最後幾行輸出
 const TAIL: usize = 15;
+
+/// 名稱只留一行、截短；放不下的才另外寫一次全文
+fn whole(text: &str) -> &str {
+    if text.contains('\n') || text.chars().count() > refs::TITLE { text } else { "" }
+}
 
 pub(super) fn todo(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     needs(ask.context, &["todo"])?;
@@ -28,22 +33,21 @@ pub(super) fn todo(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let folder = folder.display().to_string();
     let waiting = item.wait.as_ref();
     let facts = [
-        ("id", item.id.as_str()),
         ("folder", folder.as_str()),
         ("status", if item.done { "done" } else { "open" }),
         ("type", item.kind.name()),
         ("waiting for", waiting.map_or("", |one| one.kind.name())),
         ("what", waiting.map_or("", |one| one.what.as_str())),
         ("link", waiting.map_or("", |one| one.link.as_str())),
-        ("text", item.text.as_str()),
+        ("text", whole(&item.text)),
     ];
     let commands = [
         vec!["todo", "done", &item.id, "--dir", &folder],
         vec!["todo", "set", &item.id, "--wait", "user|others|system|none", "--what", "…", "--dir", &folder],
         vec!["todo", "kind", &item.id, "todo|decision|review|running", "--dir", &folder],
     ];
-    let text = ask.write(tr("Referenced to-do"), &facts, &commands)?;
-    Ok(Resolved { label: item.text.clone(), icon: "todo", text })
+    let found = Ask::item("todo", (&item.id, &item.text), &facts, &commands);
+    Ok(Resolved { label: item.text.clone(), icon: "todo", item: found })
 }
 
 pub(super) fn quick(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -58,23 +62,20 @@ pub(super) fn quick(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
         Job::Prompt { .. } => "--prompt",
     };
     let facts = [
-        ("id", one.id.as_str()),
         ("folder", folder.as_str()),
-        ("name", definition.name.as_str()),
         ("type", definition.job.label()),
         ("schedule", schedule.as_str()),
         ("only if", definition.only_if.as_str()),
         ("content", definition.job.text()),
+        ("note", "`quick set` replaces the whole command: pass every option it should keep"),
     ];
     let commands = [
         vec!["quick", "run", &one.id],
         vec!["quick", "log", &one.id],
         vec!["quick", "set", &one.id, flag, "…", "--dir", &folder],
     ];
-    let mut text = ask.write(tr("Referenced quick command"), &facts, &commands)?;
-    text.push_str(tr("`quick set` replaces the whole command: pass every option it should keep."));
-    text.push('\n');
-    Ok(Resolved { label: definition.name.clone(), icon: icon("quick"), text })
+    let item = Ask::item("quick", (&one.id, &definition.name), &facts, &commands);
+    Ok(Resolved { label: definition.name.clone(), icon: icon("quick"), item })
 }
 
 pub(super) fn queue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -83,15 +84,14 @@ pub(super) fn queue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let folder = one.directory.display().to_string();
     let output = heavy::output(&one, TAIL).join("\n");
     let facts = [
-        ("id", one.code.as_str()),
         ("folder", folder.as_str()),
         ("state", one.state.name()),
-        ("command", one.command.as_str()),
+        ("command", whole(&one.command)),
         ("last output", output.as_str()),
     ];
     let commands = [vec!["heavy", "log", &one.code], vec!["heavy", "stop", &one.code]];
-    let text = ask.write(tr("Referenced queued command"), &facts, &commands)?;
-    Ok(Resolved { label: one.command.lines().next().unwrap_or_default().to_owned(), icon: icon("heavy"), text })
+    let item = Ask::item("queue", (&one.code, &one.command), &facts, &commands);
+    Ok(Resolved { label: one.command.lines().next().unwrap_or_default().to_owned(), icon: icon("heavy"), item })
 }
 
 pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -102,7 +102,8 @@ pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolve
     let answer = plugins::ask(ask.context, &provider, Method::Refer.name(), &query).map_err(Problem::Fatal)?;
     let found = answer.referenced.ok_or_else(|| gone(reference))?;
     let title = &provider.manifest.title;
-    let facts: Vec<(&str, &str)> = found.facts.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
+    let own = found.facts.iter().map(|(key, value)| (key.as_str(), value.as_str()));
+    let facts: Vec<(&str, &str)> = [("extension", title.as_str())].into_iter().chain(own).collect();
     // 只能叫 agent 跑它自己的子命令
     let commands: Vec<Vec<&str>> = found
         .commands
@@ -110,10 +111,9 @@ pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolve
         .filter(|line| line.first().is_some_and(|first| provider.manifest.commands.contains(first)))
         .map(|line| line.iter().map(String::as_str).collect())
         .collect();
-    let heading = trf!("Referenced item from the {title} extension", title);
-    let text = ask.write(&heading, &facts, &commands)?;
+    let item = Ask::item(kind, (code, &found.label), &facts, &commands);
     let icon = if found.icon == "bookmark" { "bookmark" } else { "plugin" };
-    Ok(Resolved { label: clipped(&found.label), icon, text })
+    Ok(Resolved { label: clipped(&found.label), icon, item })
 }
 
 pub(super) fn memory(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -124,27 +124,25 @@ pub(super) fn memory(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> 
     let file = note.path.display().to_string();
     let place = place.display().to_string();
     let shown = ask.shown(&note.path);
-    let facts = [("path", shown.as_str()), ("content", content.as_str())];
     let commands = [vec!["memory", "show", &file, "--dir", &place], vec!["memory", "write", &file, "--dir", &place]];
-    let text = ask.write(tr("Referenced instructions or memory file"), &facts, &commands)?;
-    Ok(Resolved { label: note.label, icon: "memory", text })
+    let item = Ask::item("memory", (&shown, ""), &[("content", &content)], &commands);
+    Ok(Resolved { label: note.label, icon: "memory", item })
 }
 
 pub(super) fn session(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let one = ask.context.store.find(&reference.code).map_err(|_error| gone(reference))?;
     let state = ask.context.store.state(&one.id)?;
     let folder = one.directory.display().to_string();
-    let facts =
-        [("id", one.id.as_str()), ("title", one.title.as_str()), ("folder", folder.as_str()), ("state", state.label())];
+    let facts = [("folder", folder.as_str()), ("state", state.label())];
     let commands = [vec!["show", &one.id], vec!["send", &one.id, "…"]];
-    let text = ask.write(tr("Referenced session"), &facts, &commands)?;
-    Ok(Resolved { label: one.title.clone(), icon: "session", text })
+    let item = Ask::item("session", (&one.id, &one.title), &facts, &commands);
+    Ok(Resolved { label: one.title.clone(), icon: "session", item })
 }
 
 pub(super) fn web(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     needs(ask.context, &[web::PLUGIN])?;
     let page = pages::get(ask.context, &reference.code).map_err(|_error| gone(reference))?;
-    let facts = [("id", page.id.as_str()), ("title", page.title.as_str()), ("address", page.address.as_str())];
-    let text = ask.write(tr("Referenced web page"), &facts, &[vec!["web", "show", &page.id]])?;
-    Ok(Resolved { label: page.label(), icon: "globe", text })
+    let item =
+        Ask::item("web", (&page.id, &page.title), &[("address", &page.address)], &[vec!["web", "show", &page.id]]);
+    Ok(Resolved { label: page.label(), icon: "globe", item })
 }

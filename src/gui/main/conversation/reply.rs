@@ -1,4 +1,4 @@
-//! 最後一則回覆的 markdown：切好的區塊放上畫面；網頁連結用瀏覽器開，指到檔案的用檔案畫面開。
+//! 最後一則回覆的 markdown：切好的區塊放上畫面；網頁連結用瀏覽器開，指到檔案的見 [`links`]。
 
 use std::cell::RefCell;
 use std::fs;
@@ -9,21 +9,26 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle as _, SharedString, StyledText};
 
-use super::diagram;
+use super::{diagram, links};
 use crate::gui::highlight::{self, Languages};
 use crate::gui::main::view::{list, sync};
 use crate::gui::ui::{AppWindow, MarkdownBlock, MarkdownColumn, Reply};
 use crate::gui::{Gui, inspector};
+use am_chat::refs::Item;
 use am_core::paths;
 use am_markdown::{Block, Column, FILE_LINK, Marker, Place};
 
-/// 排版中的一份 markdown：指到的檔案都要在 `directory` 裡（回覆是 session 的資料夾）
+/// 排版中的一份 markdown：指到的檔案都要在 `directory` 裡，只有對話（[`Self::anywhere`]）例外
 #[derive(Debug, Default)]
 pub struct Links {
     directory: PathBuf,
     /// 相對路徑先從這裡找，再從 `directory` 找；空的是只從 `directory`
     base: PathBuf,
     files: Vec<(PathBuf, u32)>,
+    /// 對話裡的：資料夾外的檔案與資料夾也算（[`links::find`]）
+    anywhere: bool,
+    /// 這一問附的引用
+    refs: Vec<Item>,
     /// 排版時用的語言；換了一份要重排
     languages: Arc<Languages>,
 }
@@ -31,6 +36,15 @@ pub struct Links {
 /// 回覆裡的連結指到哪裡；編號就是 `am-file:` 後面那個數字
 #[derive(Debug, Default)]
 pub struct State(RefCell<Links>);
+
+impl State {
+    /// 這一問附的第 `index` 項，與相對路徑從哪裡算
+    pub fn attached(&self, index: i32) -> Option<(PathBuf, Item)> {
+        let links = self.0.borrow();
+        let found = links.refs.get(usize::try_from(index).ok()?)?;
+        Some((links.directory.clone(), found.clone()))
+    }
+}
 
 /// 只認資料夾裡的檔案（連結指到外面的不算）
 fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
@@ -42,7 +56,7 @@ fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
 impl Links {
     /// 一份檔案裡的連結：相對它所在的資料夾 `base`
     pub const fn of(directory: PathBuf, base: PathBuf, languages: Arc<Languages>) -> Self {
-        Self { directory, base, files: Vec::new(), languages }
+        Self { directory, base, files: Vec::new(), languages, anywhere: false, refs: Vec::new() }
     }
 
     /// 網頁連結用瀏覽器開，只開 `http(s)`；檔案只在本程式的檔案畫面裡看
@@ -57,6 +71,9 @@ impl Links {
 
     /// `text` 寫的是哪個檔案
     pub fn find(&self, text: &str) -> Option<PathBuf> {
+        if self.anywhere {
+            return links::find(&self.directory, text);
+        }
         if self.base.as_os_str().is_empty() {
             return inside(&self.directory, text);
         }
@@ -166,12 +183,13 @@ pub fn blocks(text: &str, languages: &Arc<Languages>) -> Vec<MarkdownBlock> {
 pub fn show(
     state: &State,
     window: &AppWindow,
-    (question, replies, plan): (&str, &[String], &str),
+    (question, refs, replies, plan): (&str, &[Item], &[String], &str),
     directory: &Path,
     languages: &Arc<Languages>,
 ) {
     let reply = window.global::<Reply<'_>>();
     let mut links = state.0.borrow_mut();
+    refs.clone_into(&mut links.refs);
     // 用不會出現在文字裡的分隔字元接起來當快取的鍵
     let source = format!("{question}\u{1d}{plan}\u{1d}{}", replies.join("\u{1e}"));
     if reply.get_source() == source.as_str() && links.directory == directory && Arc::ptr_eq(&links.languages, languages)
@@ -179,7 +197,13 @@ pub fn show(
         return;
     }
     let languages = Arc::clone(languages);
-    *links = Links { directory: directory.to_path_buf(), languages, ..Links::default() };
+    *links = Links {
+        directory: directory.to_path_buf(),
+        languages,
+        anywhere: true,
+        refs: refs.to_vec(),
+        ..Links::default()
+    };
     reply.set_source(source.into());
     // 送出的訊息也照 markdown 排；跟回覆共用同一份檔案連結編號
     let asked: Vec<MarkdownBlock> = am_markdown::blocks(question).into_iter().map(|found| links.block(found)).collect();
@@ -205,7 +229,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     window.global::<Reply<'_>>().on_open_link(move |link| {
         let target = clicked.reply.0.borrow().target(&link);
         if let Some((file, line)) = target {
-            inspector::show_file(&clicked, &file, line);
+            links::open(&clicked, file, line);
         }
     });
 }

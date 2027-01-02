@@ -28,6 +28,7 @@ use crate::cli::output::Output;
 use crate::model::session::State;
 use crate::model::session::claude;
 use crate::system::clock;
+use am_chat::refs;
 use am_chat::transcripts;
 use am_chat::turns::Log;
 use am_core::locale::tr;
@@ -123,7 +124,9 @@ pub fn queue(context: &Context, output: Output, id: &str, change: QueueChange) -
     let lines: Vec<String> = queued
         .iter()
         .enumerate()
-        .map(|(index, one)| format!("{}  {}", index.saturating_add(1), one.prompt.lines().next().unwrap_or_default()))
+        .map(|(index, one)| {
+            format!("{}  {}", index.saturating_add(1), refs::summary(&one.prompt).lines().next().unwrap_or_default())
+        })
         .chain(note.map(str::to_owned))
         .collect();
     output.emit(&json!({ "id": found.id, "queued": queued, "held": held }), &lines);
@@ -212,6 +215,8 @@ fn turns(context: &Context, output: Output, id: &str, number: Option<usize>) -> 
             json!({
                 "turn": row, "at": turn.at, "question": turn.question, "replies": turn.replies,
                 "from": peers::sender(&turn.question).0.map(|one| one.id),
+                "refs": refs::split(&turn.question).1.iter()
+                    .map(|one| json!({ "kind": one.kind, "code": one.code, "title": one.title })).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -219,7 +224,8 @@ fn turns(context: &Context, output: Output, id: &str, number: Option<usize>) -> 
     let lines: Vec<String> = wanted
         .iter()
         .flat_map(|(row, turn)| {
-            let first = peers::sender(&turn.question).1.lines().next().unwrap_or_default();
+            let said = refs::summary(peers::sender(&turn.question).1);
+            let first = said.lines().next().unwrap_or_default();
             if number.is_none() {
                 vec![format!("{row}. {first}")]
             } else {

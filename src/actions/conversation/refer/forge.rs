@@ -45,20 +45,14 @@ pub(super) fn request(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved>
     }
     let forges = forges(ask, &place, Address::parse(which).map(|one| one.forge))?;
     let found = first(&forges, |forge| pull::view(&place, forge, which))?;
-    request_text(ask, &place, &found)
+    Ok(request_item(ask, &place, &found))
 }
 
-pub(super) fn request_text(ask: &Ask<'_>, place: &Path, pull: &Pull) -> Outcome<Resolved> {
+pub(super) fn request_item(ask: &Ask<'_>, place: &Path, pull: &Pull) -> Resolved {
     let number = format!("{}{}", pull.address.forge.sigil(), pull.address.number);
     let folder = place.display().to_string();
     let branches = format!("{} → {}", pull.branch, pull.base);
-    let facts = [
-        ("number", number.as_str()),
-        ("title", pull.title.as_str()),
-        ("state", pull.state.label()),
-        ("address", pull.url.as_str()),
-        ("branch", branches.as_str()),
-    ];
+    let facts = [("state", pull.state.label()), ("branch", branches.as_str())];
     let mut commands = Vec::new();
     if ask.context.enabled(review::PLUGIN) {
         commands.push(vec!["review", "open", &pull.url, "--dir", &folder]);
@@ -67,8 +61,9 @@ pub(super) fn request_text(ask: &Ask<'_>, place: &Path, pull: &Pull) -> Outcome<
     if ask.context.enabled("approval") {
         commands.push(vec!["approval", "kinds"]);
     }
-    let text = ask.write(tr("Referenced MR"), &facts, &commands)?;
-    Ok(Resolved { label: format!("{number} {}", pull.title), icon: "pull-request", text })
+    let label = format!("{number} {}", pull.title);
+    let item = Ask::item("mr", (&pull.url, &label), &facts, &commands);
+    Resolved { label, icon: "pull-request", item }
 }
 
 pub(super) fn issue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -80,33 +75,21 @@ pub(super) fn issue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let named = Issue::forge_of(which);
     let forges = forges(ask, &place, named)?;
     let found = first(&forges, |forge| pull::issue(&place, forge, which))?;
-    issue_text(ask, &found)
+    Ok(issue_item(ask, &found))
 }
 
-pub(super) fn issue_text(ask: &Ask<'_>, issue: &Issue) -> Outcome<Resolved> {
-    let number = format!("#{}", issue.number);
-    let facts = [
-        ("number", number.as_str()),
-        ("title", issue.title.as_str()),
-        ("state", issue.state.as_str()),
-        ("address", issue.url.as_str()),
-        ("description", issue.body.as_str()),
-    ];
+pub(super) fn issue_item(ask: &Ask<'_>, issue: &Issue) -> Resolved {
+    let label = format!("#{} {}", issue.number, issue.title);
+    let facts = [("state", issue.state.as_str()), ("description", issue.body.as_str())];
     let commands = if ask.context.enabled("approval") { vec![vec!["approval", "kinds"]] } else { Vec::new() };
-    let text = ask.write(tr("Referenced issue"), &facts, &commands)?;
-    Ok(Resolved { label: format!("{number} {}", issue.title), icon: "issue", text })
+    let item = Ask::item("issue", (&issue.url, &label), &facts, &commands);
+    Resolved { label, icon: "issue", item }
 }
 
 pub(super) fn release(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let (tag, place) = ask.placed(&reference.code);
     let found = first(&forges(ask, &place, None)?, |forge| release::one(&place, forge, tag))?;
-    let facts = [
-        ("tag", found.tag.as_str()),
-        ("title", found.title.as_str()),
-        ("published", found.at.as_str()),
-        ("address", found.url.as_str()),
-        ("notes", found.body.as_str()),
-    ];
-    let text = ask.write(tr("Referenced release"), &facts, &[])?;
-    Ok(Resolved { label: found.title, icon: "tag", text })
+    let facts = [("tag", found.tag.as_str()), ("published", found.at.as_str()), ("notes", found.body.as_str())];
+    let item = Ask::item("release", (&found.url, &found.title), &facts, &[]);
+    Ok(Resolved { label: found.title, icon: "tag", item })
 }

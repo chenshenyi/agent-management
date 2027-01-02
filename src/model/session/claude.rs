@@ -11,6 +11,7 @@ use super::hooked::{self, Blocked};
 use super::skills::{ACCEPTANCE_SKILL, APPROVAL_SKILL, DEVICE_SKILL};
 use crate::system::config::Claude;
 use am_chat::approval::PLAN_TOOL;
+use am_chat::refs::{self, Item};
 use am_chat::transcripts;
 use am_core::locale::{Msg, fixed, msg, tr};
 use am_core::trf;
@@ -228,17 +229,14 @@ Other agents work on this computer at the same time. Heavy commands wait in one 
 - Do not stop, clear, pause or reorder what others queued, and do not change how many run at once.
 ");
 
-/// 任務後面接上附件：給絕對路徑，請 agent 用 Read 工具看（圖片也一樣）
+/// 任務後面接上附件：絕對路徑，寫在引用的區塊裡（[`am_chat::refs`]），請 agent 用 Read 工具看（圖片也一樣）
 pub fn with_attachments(prompt: &str, files: &[PathBuf]) -> String {
-    if files.is_empty() {
-        return prompt.to_owned();
-    }
-    let list: Vec<String> = files.iter().map(|file| format!("- {}", file.display())).collect();
-    trf!(
-        "{prompt}\n\nAttachments (absolute paths; look at them with the Read tool, images too):\n{list}",
-        prompt = prompt.trim_end(),
-        list = list.join("\n")
-    )
+    let item = |file: &PathBuf| Item {
+        kind: refs::ATTACHMENT.to_owned(),
+        code: file.display().to_string(),
+        ..Item::default()
+    };
+    refs::attach(prompt, "", &files.iter().map(item).collect::<Vec<_>>())
 }
 
 /// 對話已經存在就接續，否則用指定的 id 建立
@@ -381,7 +379,7 @@ mod tests {
         assert_eq!(super::with_attachments("看一下", &[]), "看一下");
         assert_eq!(
             super::with_attachments("看一下\n", &files),
-            "看一下\n\nAttachments (absolute paths; look at them with the Read tool, images too):\n- /a/b.png\n- /c d/e.txt"
+            "看一下\n\n<refs>\nLook at the attachments with the Read tool, images too.\n- attachment /a/b.png\n- attachment /c d/e.txt\n</refs>"
         );
     }
 

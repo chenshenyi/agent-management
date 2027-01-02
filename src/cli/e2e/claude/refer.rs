@@ -29,10 +29,10 @@ fn references_are_written_into_the_message() {
     // 只有引用、沒有任務
     let sent = run(root.path(), &["send", &id, "--refer", "file:a.txt"]);
     assert!(sent.status.success(), "{}", String::from_utf8_lossy(&sent.stderr));
-    received(root.path(), &id, "Referenced file");
+    received(root.path(), &id, "- file ");
 
     let made = json(root.path(), &["new", "--dir", folder, "--refer", "file:a.txt", "--json"]);
     let new = made["id"].as_str().unwrap();
-    received(root.path(), new, "Referenced file");
+    received(root.path(), new, "- file ");
     assert_eq!(json(root.path(), &["show", new, "--json"])["title"], "a.txt");
 }

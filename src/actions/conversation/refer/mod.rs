@@ -1,6 +1,6 @@
 //! 把畫面上的東西寫成給 agent 的引用：是什麼、代號或路徑、目前的內容、要改它時用哪個命令。
 //! 視窗拖進對話與命令列的 `--refer` 都走 [`resolve`]，送出時才讀內容。
-//! 東西上的字（標題、訊息、網址、路徑）一律放進圍欄，不能變成指示。
+//! 寫法在 [`am_chat::refs`]：東西上的字（標題、訊息、網址、路徑）只當資料，不能變成指示。
 
 mod forge;
 mod local;
@@ -14,8 +14,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::actions::{Context, plugins, session};
 use crate::model::session::claude;
-use am_chat::quote::fenced;
-use am_core::locale::tr;
+use am_chat::refs::{self, Item};
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
@@ -169,7 +168,7 @@ pub struct Resolved {
     /// `Icons.of` 認得的圖示名稱
     pub icon: &'static str,
     /// 接在訊息後面送出的內容
-    pub text: String,
+    pub item: Item,
 }
 
 /// 讀這個引用需要的東西：`directory` 是收訊息的 session 的資料夾
@@ -194,35 +193,21 @@ impl Ask<'_> {
             .map_or_else(|| (code, self.directory.to_path_buf()), |(code, place)| (code, PathBuf::from(place)))
     }
 
-    /// 給 agent 的命令：每一行是接在命令列後面的參數
-    fn commands(&self, lines: &[Vec<&str>]) -> Outcome<String> {
-        let program = session::command_line(self.context)?;
+    /// 引用區塊裡的一項；`commands` 每一行是接在命令列後面的參數
+    fn item(kind: &str, (code, title): (&str, &str), facts: &[(&str, &str)], commands: &[Vec<&str>]) -> Item {
         let word = |text: &str| {
             let plain = |one: char| one.is_ascii_alphanumeric() || "-_./".contains(one);
             if !text.is_empty() && text.chars().all(plain) { text.to_owned() } else { claude::quote(text) }
         };
-        let program = word(&program.to_string_lossy());
-        let line =
-            |arguments: &Vec<&str>| arguments.iter().fold(program.clone(), |line, one| format!("{line} {}", word(one)));
-        Ok(lines.iter().map(line).collect::<Vec<_>>().join("\n"))
-    }
-
-    /// 標題、內容的圍欄，有命令就再一個
-    fn write(&self, heading: &str, facts: &[(&str, &str)], commands: &[Vec<&str>]) -> Outcome<String> {
-        let facts: Vec<String> = facts
-            .iter()
-            .filter(|(_, value)| !value.is_empty())
-            .map(|(key, value)| {
-                let value = clipped(value);
-                if value.contains('\n') { format!("{key}:\n{value}") } else { format!("{key}: {value}") }
-            })
-            .collect();
-        let mut text = format!("{heading}\n{}\n", fenced(&facts.join("\n")));
-        if !commands.is_empty() {
-            let commands = fenced(&self.commands(commands)?);
-            text = format!("{text}{}\n{commands}\n", tr("Commands for it:"));
+        let line = |arguments: &Vec<&str>| arguments.iter().map(|one| word(one)).collect::<Vec<_>>().join(" ");
+        let facts = facts.iter().filter(|(_, value)| !value.is_empty());
+        Item {
+            kind: kind.to_owned(),
+            code: code.to_owned(),
+            title: title.to_owned(),
+            facts: facts.map(|(key, value)| ((*key).to_owned(), clipped(value))).collect(),
+            commands: commands.iter().map(line).collect(),
         }
-        Ok(text)
     }
 }
 
@@ -276,14 +261,11 @@ pub fn compose(
     draft: &str,
     references: &[Reference],
 ) -> Outcome<(String, Option<String>)> {
-    let mut text = draft.to_owned();
-    let mut first = None;
-    for one in references {
-        let found = resolve(context, directory, one)?;
-        first.get_or_insert(found.label);
-        text = if text.is_empty() { found.text } else { format!("{}\n\n{}", text.trim_end_matches('\n'), found.text) };
-    }
-    Ok((text, first))
+    let found = references.iter().map(|one| resolve(context, directory, one)).collect::<Outcome<Vec<_>>>()?;
+    let first = found.first().map(|one| one.label.clone());
+    let items: Vec<Item> = found.into_iter().map(|one| one.item).collect();
+    let cli = session::command_line(context)?;
+    Ok((refs::attach(draft, &cli.to_string_lossy(), &items), first))
 }
 
 /// 命令列給的 `<種類>:<代號>`
