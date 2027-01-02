@@ -213,6 +213,9 @@ enum Action {
     Commands {
         #[arg(long)]
         dir: Option<PathBuf>,
+        /// Only those that also work in the middle of a message: skills and custom commands the agent can use by itself
+        #[arg(long)]
+        inline: bool,
     },
     /// Extensions of this app: features, tags and settings
     #[command(subcommand, name = "extension", visible_alias = "plugin")]
@@ -332,7 +335,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Git(action) => git::run(context, output, action),
         Action::Config { dir, action } => settings::config(context, output, action, dir.as_deref()),
         Action::Usage { days } => usage::show(context, output, days),
-        Action::Commands { dir } => session::commands(context, output, dir),
+        Action::Commands { dir, inline } => session::commands(context, output, dir, inline),
         Action::Plugin(action) => plugin::run(context, output, action),
         Action::Language(action) => language::run(context, output, action),
         Action::Theme(action) => theme::run(context, output, action),

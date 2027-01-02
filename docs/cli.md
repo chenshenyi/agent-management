@@ -189,7 +189,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 總覽裡的「標成看過」「全部標成看過」 | `waiting --seen <id>｜--all-seen` | |
 | session 右鍵選單的「不通知」 | `mute <id> [--off]` | |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
-| 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
+| 輸入框打 `/` 的指令清單 | `commands [--dir] [--inline]`（`--inline` 只列寫在訊息中間也有用的） | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
 | 把右側欄、左側欄的東西拖進中間區，或那一列右鍵的「加到對話」（掛成引用標籤，送出時讀內容） | `send <id> <任務> --refer <種類:代號>…`、`new [任務] --dir <資料夾> --refer <種類:代號>…`（見[引用](#引用)） | 同 `send`、`new` |

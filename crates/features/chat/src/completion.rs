@@ -17,29 +17,44 @@ pub struct Trigger {
     pub start: usize,
     /// 後面已經打的字
     pub query: String,
+    /// 不在訊息開頭
+    pub inline: bool,
 }
 
-/// `cursor` 是位元組位置。指令只在訊息開頭才會展開；`@` 前面不能緊接英數字（那是 email 之類的）
+/// `/` 前面可以是什麼：空白，或中文標點與開頭的括號（中文不習慣在標點後面空格）。
+/// 其他的是路徑、網址或「他/她」這種寫法
+fn opens(before: Option<char>) -> bool {
+    let marks = ['，', '。', '、', '；', '：', '！', '？', '（', '「', '『', '《', '【', '(', '"', '“'];
+    before.is_none_or(|one| one.is_whitespace() || marks.contains(&one))
+}
+
+/// `cursor` 是位元組位置。訊息開頭的 `/` 會直接執行；中間的是請 agent 用那個技能（[`Trigger::inline`]）。
+/// `@` 前面不能緊接英數字（那是 email 之類的）
 #[must_use]
 pub fn detect(text: &str, cursor: usize) -> Option<Trigger> {
     let before = text.get(..cursor)?;
-    let (start, mark) = before.char_indices().rev().take_while(|(_, one)| !one.is_whitespace()).find(|(_, one)| {
-        matches!(one, '@' | '＠') || (matches!(one, '/' | '／') && before.trim_start().starts_with(*one))
+    let previous = |at: usize| before.get(..at).and_then(|head| head.chars().next_back());
+    let marks = before.char_indices().rev().take_while(|(_, one)| !one.is_whitespace());
+    let (start, mark) = { marks }.find(|(at, one)| match one {
+        '@' | '＠' => true,
+        '/' | '／' => opens(previous(*at)),
+        _ => false,
     })?;
-    let head = before.get(..start)?;
+    let query = before.get(start.saturating_add(mark.len_utf8())..)?.to_owned();
     let kind = if matches!(mark, '@' | '＠') {
-        if head.chars().next_back().is_some_and(|one| one.is_ascii_alphanumeric()) {
+        if previous(start).is_some_and(|one| one.is_ascii_alphanumeric()) {
             return None;
         }
         Kind::File
     } else {
-        if !head.trim().is_empty() {
+        // 後面還有斜線的是絕對路徑
+        if query.contains(['/', '／']) {
             return None;
         }
         Kind::Command
     };
-    let query = before.get(start.saturating_add(mark.len_utf8())..)?.to_owned();
-    Some(Trigger { kind, start, query })
+    let inline = before.get(..start).is_some_and(|head| !head.trim().is_empty());
+    Some(Trigger { kind, start, query, inline })
 }
 
 /// 把觸發字到游標那一段換成選到的項目；回傳新的文字與游標位置
@@ -74,7 +89,15 @@ mod tests {
         let cases = [
             ("/rev", Some((Kind::Command, "rev"))),
             ("／rev", Some((Kind::Command, "rev"))),
-            ("看 /rev", None),
+            ("看 /rev", Some((Kind::Command, "rev"))),
+            ("改好之後，/", Some((Kind::Command, ""))),
+            ("（／rev", Some((Kind::Command, "rev"))),
+            ("/Users/me", None),
+            ("看 /usr/lo", None),
+            ("https://a", None),
+            ("他/她", None),
+            ("src/ma", None),
+            ("and / or", None),
             ("看 @src/ma", Some((Kind::File, "src/ma"))),
             ("看＠", Some((Kind::File, ""))),
             ("a@b", None),
@@ -85,6 +108,12 @@ mod tests {
             let found = detect(text, text.len());
             assert_eq!(found.as_ref().map(|one| (one.kind, one.query.as_str())), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn only_a_command_at_the_start_runs_by_itself() {
+        let inline = |text: &str| detect(text, text.len()).map(|one| one.inline);
+        assert_eq!([inline("/rev"), inline("  /rev"), inline("先看，/rev")], [Some(false), Some(false), Some(true)]);
     }
 
     #[test]

@@ -322,8 +322,9 @@ fn or_default(value: &str) -> &str {
     if value.is_empty() { tr("default") } else { value }
 }
 
-pub fn commands(context: &Context, output: Output, dir: Option<PathBuf>) -> Outcome {
-    let list = commands::list(context, &folder(dir)?).map_err(Problem::Fatal)?;
+pub fn commands(context: &Context, output: Output, dir: Option<PathBuf>, inline: bool) -> Outcome {
+    let found = commands::list(context, &folder(dir)?).map_err(Problem::Fatal)?;
+    let list: Vec<String> = found.into_iter().filter(|one| one.inline || !inline).map(|one| one.name).collect();
     let lines: Vec<String> = list.iter().map(|name| format!("/{name}")).collect();
     output.emit(&json!(list), &lines);
     Ok(())

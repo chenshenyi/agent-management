@@ -12,7 +12,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::events::selected_session;
 use super::view::list;
-use crate::actions::claude::commands;
+use crate::actions::claude::commands::{self, Command};
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, Completion, Insert};
 use am_chat::completion::{Kind, Trigger, apply, detect, rank};
@@ -22,7 +22,7 @@ use am_explorer::files;
 /// 背景查到的結果
 enum Found {
     /// 第幾批問的、哪個資料夾、結果
-    Commands(u64, PathBuf, Result<Vec<String>, String>),
+    Commands(u64, PathBuf, Result<Vec<Command>, String>),
     Files(u64, Vec<String>),
 }
 
@@ -30,7 +30,7 @@ enum Found {
 pub struct State {
     results: (Sender<Found>, Receiver<Found>),
     /// 問過的資料夾；問不到的原因只留到清單收起來，下次再問
-    commands: RefCell<HashMap<PathBuf, Result<Vec<String>, String>>>,
+    commands: RefCell<HashMap<PathBuf, Result<Vec<Command>, String>>>,
     asking: RefCell<Vec<PathBuf>>,
     /// 清掉記著的清單時換一批，之前問的才回來就不要了
     batch: Cell<u64>,
@@ -60,7 +60,7 @@ impl State {
     }
 
     /// 記下問到的清單；問的時候還是舊的那一批就不要
-    fn learn(&self, batch: u64, directory: &Path, found: Result<Vec<String>, String>) -> bool {
+    fn learn(&self, batch: u64, directory: &Path, found: Result<Vec<Command>, String>) -> bool {
         if batch != self.batch.get() {
             return false;
         }
@@ -103,8 +103,14 @@ fn show_commands(gui: &Gui, trigger: &Trigger, directory: &PathBuf) {
         None => show(gui, tr("Looking up commands…"), Vec::new()),
         Some(Err(reason)) => show(gui, reason, Vec::new()),
         Some(Ok(all)) => {
-            let found = rank(all, &trigger.query);
-            show(gui, if found.is_empty() { tr("No matching commands") } else { tr("Commands") }, found);
+            let usable = all.iter().filter(|one| one.inline || !trigger.inline).map(|one| one.name.clone());
+            let found = rank(&usable.collect::<Vec<_>>(), &trigger.query);
+            let heading = match (found.is_empty(), trigger.inline) {
+                (true, _) => tr("No matching commands"),
+                (false, false) => tr("Commands"),
+                (false, true) => tr("Skills the agent can use"),
+            };
+            show(gui, heading, found);
         }
     }
 }
@@ -198,7 +204,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
 mod tests {
     use std::path::Path;
 
-    use super::State;
+    use super::{Command, State};
 
     #[test]
     fn a_failure_or_an_outdated_command_list_is_asked_again() {
@@ -207,7 +213,7 @@ mod tests {
         assert!(state.learn(0, folder, Err("claude does not run".to_owned())) && known());
         state.drop_failures();
         assert!(!known());
-        assert!(state.learn(0, folder, Ok(vec!["compact".to_owned()])));
+        assert!(state.learn(0, folder, Ok(vec![Command { name: "compact".to_owned(), inline: false }])));
         state.drop_failures();
         assert!(known(), "問到的留著");
         // 信任資料夾之前問的，信任之後才回來

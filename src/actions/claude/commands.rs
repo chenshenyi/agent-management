@@ -13,9 +13,17 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_usage::quota::went_to_model;
 
+/// 一個 `/名稱`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Command {
+    pub name: String,
+    /// 寫在訊息中間也有用：agent 看得到它，會照著用（技能與自訂指令）。其他的只有寫在開頭才會執行
+    pub inline: bool,
+}
+
 /// 向 claude 問指令清單：跑本機指令 `/usage`，讀它開頭列出的清單。不呼叫模型、不跑 hooks、不連 MCP。
 /// 沒信任過的資料夾不在裡面啟動 claude（專案設定可能帶指令），只列得出使用者自己的
-pub fn list(context: &Context, directory: &Path) -> Result<Vec<String>, String> {
+pub fn list(context: &Context, directory: &Path) -> Result<Vec<Command>, String> {
     let program = &config::config_for(context, directory).claude.program;
     if !supports(program, "--safe-mode") {
         return Err(tr("claude does not run or is too old").to_owned());
@@ -39,7 +47,7 @@ pub fn list(context: &Context, directory: &Path) -> Result<Vec<String>, String> 
 }
 
 /// `system/init` 事件的指令清單，扣掉只能在終端機用的
-fn parse(output: &str) -> Option<Vec<String>> {
+fn parse(output: &str) -> Option<Vec<Command>> {
     let init = output.lines().find_map(|line| {
         let value: Value = serde_json::from_str(line).ok()?;
         value.get("slash_commands").is_some().then_some(value)
@@ -51,8 +59,37 @@ fn parse(output: &str) -> Option<Vec<String>> {
     let terminal = names("terminal_slash_commands");
     let shown =
         |name: &String| !terminal.contains(name) && !INTERNAL.contains(&name.as_str()) && instead(name).is_none();
-    Some(names("slash_commands").into_iter().filter(shown).collect())
+    let skills = names("skills");
+    let command = |name: String| {
+        let inline = skills.contains(&name) || !BUILTIN.contains(&name.as_str());
+        Command { name, inline }
+    };
+    Some(names("slash_commands").into_iter().filter(shown).map(command).collect())
 }
+
+/// Claude Code 自己執行的內建指令，不是給 agent 用的技能。清單上分不出來，只能列出
+/// （實測：不在 `skills` 裡的自訂指令、`init`、`security-review` 也會列給 agent）
+const BUILTIN: [&str; 19] = [
+    "autocompact",
+    "color",
+    "compact",
+    "config",
+    "context",
+    "focus",
+    "goal",
+    "heapdump",
+    "insights",
+    "list-agents",
+    "mcp",
+    "output-style",
+    "recap",
+    "reload-plugins",
+    "reload-skills",
+    "team-onboarding",
+    "usage",
+    "usage-credits",
+    "extra-usage",
+];
 
 /// Claude Code 自己用的，清單裡有但人叫不動
 const INTERNAL: [&str; 3] = ["__remote-workflow", "workflow-launch-exec", "auto-mode-setup"];
@@ -85,8 +122,10 @@ mod tests {
 
     #[test]
     fn terminal_only_commands_are_left_out() {
-        let text = r#"{"type":"system","subtype":"init","slash_commands":["compact","color","clear","model","__remote-workflow"],"terminal_slash_commands":["color"]}"#;
-        assert_eq!(parse(text).unwrap(), ["compact"]);
+        let text = r#"{"type":"system","subtype":"init","slash_commands":["polish","hi","compact","color","clear","model","__remote-workflow"],"terminal_slash_commands":["color"],"skills":["polish"]}"#;
+        let found = parse(text).unwrap();
+        let shown: Vec<_> = found.iter().map(|one| (one.name.as_str(), one.inline)).collect();
+        assert_eq!(shown, [("polish", true), ("hi", true), ("compact", false)]);
         assert!(parse("{}").is_none());
     }
 
