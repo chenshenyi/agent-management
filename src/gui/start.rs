@@ -12,8 +12,8 @@ use super::main::monitors::attention;
 use super::main::{completion, external};
 use super::ui::AppWindow;
 use super::{
-    Gui, addons, chrome, dialogs, highlight, inspector, locale, main, menus, refer, restart, settings, terminal, theme,
-    tick, web,
+    Gui, addons, chrome, dialogs, highlight, inspector, keys, locale, main, menus, refer, restart, settings, terminal,
+    theme, tick, web,
 };
 use crate::actions::{Context, plugins};
 use crate::model::panel::Panel;
@@ -35,6 +35,7 @@ fn open() -> Result<AppWindow, PlatformError> {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     chrome::quit::bind(window, gui);
     menus::bind(window, gui);
+    keys::bind(window, gui);
     refer::bind(window, gui);
     main::bind(window, gui);
     addons::bind(window, gui);

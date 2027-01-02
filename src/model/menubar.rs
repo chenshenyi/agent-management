@@ -1,43 +1,8 @@
-//! 螢幕頂端選單列的內容：有哪些選單、哪些項目、快捷鍵。視窗照這份建 `NSMenu`，快捷鍵清單也用同一份按鍵。
+//! 螢幕頂端選單列的內容：有哪些選單、哪些項目、預設的快捷鍵（使用者改成什麼見 `shortcuts::bindings`）。視窗照這份建 `NSMenu`。
 //! 右側欄的分頁是執行時才知道的，在 `Entry::Tabs` 的位置填入。
 
+use super::shortcuts::key::{Key, command, optional, shifted};
 use am_core::locale::{Msg, msg, msg_in};
-
-/// 一組快捷鍵，一律含 Cmd
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Key {
-    /// 給使用者看的寫法
-    pub label: &'static str,
-    /// `NSMenuItem` 的 `keyEquivalent`：有 Shift 的用大寫
-    pub letter: &'static str,
-    pub shift: bool,
-    pub option: bool,
-}
-
-const fn command(label: &'static str, letter: &'static str) -> Key {
-    Key { label, letter, shift: false, option: false }
-}
-
-const fn shifted(label: &'static str, letter: &'static str) -> Key {
-    Key { label, letter, shift: true, option: false }
-}
-
-pub const SETTINGS: Key = command("Cmd+,", ",");
-pub const QUIT: Key = command("Cmd+Q", "q");
-pub const HIDE: Key = command("Cmd+H", "h");
-pub const HIDE_OTHERS: Key = Key { label: "Cmd+Option+H", letter: "h", shift: false, option: true };
-pub const MINIMIZE: Key = command("Cmd+M", "m");
-pub const CLOSE: Key = command("Cmd+W", "w");
-pub const UNDO: Key = command("Cmd+Z", "z");
-pub const REDO: Key = shifted("Shift+Cmd+Z", "Z");
-pub const CUT: Key = command("Cmd+X", "x");
-pub const COPY: Key = command("Cmd+C", "c");
-pub const PASTE: Key = command("Cmd+V", "v");
-pub const SELECT_ALL: Key = command("Cmd+A", "a");
-pub const FIND: Key = command("Cmd+F", "f");
-pub const JUMP_PLACES: Key = command("Cmd+K", "k");
-pub const JUMP_FILES: Key = command("Cmd+P", "p");
-pub const JUMP_CHATS: Key = shifted("Shift+Cmd+F", "F");
 
 /// 一個項目做什麼
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,25 +97,68 @@ impl Command {
         }
     }
 
+    /// 快捷鍵設定裡的代號；`None` 是不能改的（輸入框的編輯）或不需要的
+    pub const fn id(self) -> Option<&'static str> {
+        Some(match self {
+            Self::About | Self::Undo | Self::Redo | Self::Cut | Self::Copy | Self::Paste | Self::SelectAll => {
+                return None;
+            }
+            Self::Settings => "settings",
+            Self::Extensions => "extensions",
+            Self::Hide => "hide",
+            Self::HideOthers => "hide-others",
+            Self::ShowAll => "show-all",
+            Self::Quit => "quit",
+            Self::NewSession => "new-session",
+            Self::NewTerminal => "new-terminal",
+            Self::NewWebPage => "new-web-page",
+            Self::NewWorktree => "new-worktree",
+            Self::AddFolder => "add-folder",
+            Self::OpenFolder => "open-folder",
+            Self::Close => "close",
+            Self::Find => "find",
+            Self::LeftSidebar => "left-sidebar",
+            Self::RightSidebar => "right-sidebar",
+            Self::Waiting => "waiting",
+            Self::Usage => "usage",
+            Self::JumpPlaces => "jump-places",
+            Self::JumpFiles => "jump-files",
+            Self::JumpChats => "jump-chats",
+            Self::ViewInTerminal => "view-in-terminal",
+            Self::Stop => "stop",
+            Self::Rename => "rename",
+            Self::Mute => "mute",
+            Self::Branch => "branch",
+            Self::Export => "export",
+            Self::Minimize => "minimize",
+            Self::Zoom => "zoom",
+            Self::BringAllToFront => "bring-all-to-front",
+            Self::Documentation => "documentation",
+            Self::Shortcuts => "shortcuts",
+            Self::ReportIssue => "report-issue",
+        })
+    }
+
+    /// 預設的快捷鍵
     #[expect(clippy::wildcard_enum_match_arm, reason = "多數項目沒有快捷鍵")]
     pub const fn key(self) -> Option<Key> {
         Some(match self {
-            Self::Settings => SETTINGS,
-            Self::Quit => QUIT,
-            Self::Hide => HIDE,
-            Self::HideOthers => HIDE_OTHERS,
-            Self::Minimize => MINIMIZE,
-            Self::Close => CLOSE,
-            Self::Undo => UNDO,
-            Self::Redo => REDO,
-            Self::Cut => CUT,
-            Self::Copy => COPY,
-            Self::Paste => PASTE,
-            Self::SelectAll => SELECT_ALL,
-            Self::Find => FIND,
-            Self::JumpPlaces => JUMP_PLACES,
-            Self::JumpFiles => JUMP_FILES,
-            Self::JumpChats => JUMP_CHATS,
+            Self::Settings => command(','),
+            Self::Quit => command('q'),
+            Self::Hide => command('h'),
+            Self::HideOthers => optional('h'),
+            Self::Minimize => command('m'),
+            Self::Close => command('w'),
+            Self::Undo => command('z'),
+            Self::Redo => shifted('z'),
+            Self::Cut => command('x'),
+            Self::Copy => command('c'),
+            Self::Paste => command('v'),
+            Self::SelectAll => command('a'),
+            Self::Find => command('f'),
+            Self::JumpPlaces => command('k'),
+            Self::JumpFiles => command('p'),
+            Self::JumpChats => shifted('f'),
             _ => return None,
         })
     }
@@ -264,23 +272,3 @@ pub const MENUS: [Menu; 7] = [
     Menu { title: msg("Window"), role: Role::Window, entries: &[I(C::Minimize), I(C::Zoom), S, I(C::BringAllToFront)] },
     Menu { title: msg("Help"), role: Role::Help, entries: &[I(C::Documentation), I(C::Shortcuts), I(C::ReportIssue)] },
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::{Entry, MENUS};
-
-    #[test]
-    fn no_two_items_share_a_shortcut() {
-        let entries = MENUS.iter().flat_map(|menu| menu.entries);
-        let keys: Vec<_> = entries
-            .filter_map(|entry| match entry {
-                Entry::Item(command) => command.key(),
-                Entry::Separator | Entry::Services | Entry::Tabs => None,
-            })
-            .collect();
-        for (at, key) in keys.iter().enumerate() {
-            let same = |other: &&super::Key| (other.letter, other.option) == (key.letter, key.option);
-            assert!(!keys.iter().skip(at + 1).any(|other| same(&other)), "{}", key.label);
-        }
-    }
-}

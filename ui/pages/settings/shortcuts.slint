@@ -1,13 +1,111 @@
-// 設定的「快捷鍵」頁：看得到有哪些，不能改
+// 設定的「快捷鍵」頁：有框的點了就能錄新的按鍵，灰色的固定不能改
 
-import { Settings } from "state.slint";
+import { Settings, ShortcutRow } from "state.slint";
 import { Divider } from "row.slint";
 import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Subheading } from "../../controls/field.slint";
+import { Body, Caption, Subheading } from "../../controls/field.slint";
+import { Keys } from "../../keys.slint";
+
+// 一組按鍵：點了開始錄，再點一次或按 Esc 取消
+component KeyButton inherits Rectangle {
+    in property <ShortcutRow> shortcut;
+    private property <bool> recording: Keys.recording == root.shortcut.id;
+    width: 170px;
+    height: Theme.control-height;
+    border-radius: Theme.radius-small;
+    border-width: root.recording ? 2px : 1px;
+    border-color: root.recording ? Theme.accent : touch.has-hover ? Theme.secondary : Theme.border;
+    background: root.recording ? Theme.accent.with-alpha(0.08) : touch.has-hover ? Theme.control-hover : Theme.control;
+    accessible-role: button;
+    accessible-label: root.shortcut.keys == "" ? @tr("Add a shortcut: {}", root.shortcut.action) : root.shortcut.keys;
+    accessible-action-default => { Keys.record(root.shortcut.id); }
+    Text {
+        text: root.recording ? @tr("Press the keys…") : root.shortcut.keys == "" ? "—" : root.shortcut.keys;
+        color: root.recording ? Theme.accent : root.shortcut.keys == "" ? Theme.tertiary : Theme.text;
+        font-size: Theme.font-body;
+        font-weight: root.recording ? 400 : 600;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Keys.record(root.shortcut.id); }
+    }
+}
+
+component ActionRow inherits Rectangle {
+    in property <ShortcutRow> shortcut;
+    hover := TouchArea { }
+    VerticalLayout {
+        padding: 6px;
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            min-height: Theme.control-height;
+            Body {
+                text: root.shortcut.action;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            // 固定的跟能改的對齊在同一欄
+            if root.shortcut.id == "": Text {
+                width: 170px;
+                text: root.shortcut.keys;
+                color: Theme.secondary;
+                font-size: Theme.font-body;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.shortcut.id != "": KeyButton {
+                shortcut: root.shortcut;
+                y: (parent.height - self.height) / 2;
+            }
+            Rectangle {
+                width: Theme.control-compact;
+                if root.shortcut.id != "" && root.shortcut.changed: IconButton {
+                    icon: @image-url("../../icons/undo.svg");
+                    label: @tr("Back to the default");
+                    y: (parent.height - self.height) / 2;
+                    clicked => { Keys.reset(root.shortcut.id); }
+                }
+                if root.shortcut.id != "" && !root.shortcut.changed && root.shortcut.keys != "" && (hover.has-hover || Keys.recording == root.shortcut.id): IconButton {
+                    icon: @image-url("../../icons/close.svg");
+                    label: @tr("Use no shortcut");
+                    y: (parent.height - self.height) / 2;
+                    clicked => { Keys.clear(root.shortcut.id); }
+                }
+            }
+        }
+        if root.shortcut.id != "" && Keys.problem != "" && Keys.problem-at == root.shortcut.id: Caption {
+            text: Keys.problem;
+            color: Theme.danger;
+            horizontal-alignment: right;
+        }
+    }
+}
 
 export component ShortcutsSection inherits VerticalLayout {
     spacing: Theme.space-s;
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        Caption {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: @tr("Click a framed shortcut and press the new keys; Esc cancels. The others cannot be changed.");
+        }
+        if Settings.shortcuts-changed: ActionButton {
+            text: @tr("All back to the default");
+            kind: ButtonStyle.ghost;
+            clicked => { Keys.reset-all(); }
+        }
+    }
+    if Keys.problem != "" && Keys.problem-at == "": Caption {
+        text: Keys.problem;
+        color: Theme.danger;
+    }
     for group in Settings.shortcuts: VerticalLayout {
         spacing: Theme.space-s;
         Subheading { text: group.title; }
@@ -15,24 +113,7 @@ export component ShortcutsSection inherits VerticalLayout {
             VerticalLayout {
                 for row[index] in group.rows: VerticalLayout {
                     if index > 0: Divider { }
-                    HorizontalLayout {
-                        padding: 10px;
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        spacing: Theme.space-m;
-                        Text {
-                            width: 170px;
-                            text: row.keys;
-                            color: Theme.text;
-                            font-size: Theme.font-body;
-                            font-weight: 600;
-                            wrap: word-wrap;
-                        }
-                        Body {
-                            text: row.action;
-                            horizontal-stretch: 1;
-                        }
-                    }
+                    ActionRow { shortcut: row; }
                 }
             }
         }

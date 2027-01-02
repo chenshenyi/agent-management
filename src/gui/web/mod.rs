@@ -13,7 +13,6 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-use slint::winit_030::winit::event::{ElementState, WindowEvent};
 use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
 use super::main::events;
@@ -394,14 +393,8 @@ fn reload(gui: &Gui) {
     }
 }
 
-/// 看著網頁時按的快捷鍵；處理了就回傳真
-pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
-    let WindowEvent::KeyboardInput { event, .. } = event else {
-        return false;
-    };
-    let Some(gui) = gui.upgrade().filter(|_| event.state == ElementState::Pressed && !event.repeat) else {
-        return false;
-    };
+/// 正在看網頁時的快捷鍵；處理了就回傳真
+pub fn shortcut(gui: &Gui, id: &str) -> bool {
     let Some(window) = gui
         .window
         .upgrade()
@@ -409,11 +402,11 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     else {
         return false;
     };
-    match dialogs::jump::command_key(event) {
-        Some(('l', false)) => focus_address(&window),
-        Some(('r', false)) => act(&gui, Web::Reload),
-        Some(('[', false)) => act(&gui, Web::Back),
-        Some((']', false)) => act(&gui, Web::Forward),
+    match id {
+        "web-address" => focus_address(&window),
+        "web-reload" => act(gui, Web::Reload),
+        "web-back" => act(gui, Web::Back),
+        "web-forward" => act(gui, Web::Forward),
         _ => return false,
     }
     true

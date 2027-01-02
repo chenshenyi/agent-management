@@ -1,3 +1,4 @@
+import { Keys } from "../../keys.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Caption } from "../../controls/field.slint";
 import { CodeEditor, Editor, EditorLine, FindBar } from "code.slint";
@@ -24,7 +25,7 @@ export component EditorButtons inherits HorizontalLayout {
     }
     IconButton {
         icon: @image-url("../../icons/search.svg");
-        label: @tr("Find in this file (Cmd+F)");
+        label: @tr("Find in this file") + Keys.find-hint;
         checked: Editor.finding;
         y: (parent.height - self.height) / 2;
         clicked => {

@@ -151,8 +151,8 @@ pub fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
 }
 
 pub use choose::ask as ask_choice;
-pub use pick::handle as handle_pick;
 pub use pick::set as set_pick;
+pub use pick::{handle as handle_pick, toggle as toggle_pick};
 pub use prompt::{ask_confirm, ask_name, open_rename_session as open_rename};
 pub use session::open_new as open_new_session;
 

@@ -127,8 +127,8 @@ pub fn decorate(source: &str, code_color: &str, mut file: impl FnMut(&str) -> Op
                     if near.start < done {
                         continue;
                     }
-                    let lengths = whole(text, near.start).into_iter().chain([near]);
-                    let known = lengths.filter_map(|one| Some((file(text.get(one.clone())?)?, one))).next();
+                    let mut lengths = whole(text, near.start).into_iter().chain([near]);
+                    let known = lengths.find_map(|one| Some((file(text.get(one.clone())?)?, one)));
                     if let Some((index, found)) = known {
                         done = found.end;
                         let word = text.get(found.clone()).unwrap_or_default();

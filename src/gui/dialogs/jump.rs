@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -11,13 +11,12 @@ use std::thread;
 use std::time::Duration;
 
 use clap::ValueEnum as _;
-use slint::winit_030::winit::event::{ElementState, KeyEvent, WindowEvent};
 use slint::{ComponentHandle as _, Model as _, SharedString, VecModel};
 
 use super::super::main::events::{self, session_key};
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, DialogKind, Dialogs, Jump, JumpRow};
-use super::super::{Gui, inspector, native};
+use super::super::{Gui, inspector};
 use super::{close, open};
 use crate::actions::Context;
 use crate::actions::jump::{self, Place};
@@ -26,7 +25,6 @@ use crate::model::panel::JumpTo;
 use am_chat::search::Hit;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
-use am_ime::command;
 
 /// 停止打字多久才開始找對話：要讀很多檔案
 const PAUSE: Duration = Duration::from_millis(200);
@@ -304,38 +302,6 @@ fn open_chat(gui: &Gui, id: &str, turn: usize) {
     events::show_main(gui);
     gui.turns.open_at(id, turn);
     events::reveal(gui, &session_key(id));
-}
-
-/// 按住 Cmd（沒按 Control、Option）的是哪個字（小寫）、有沒有按 Shift
-pub fn command_key(event: &KeyEvent) -> Option<(char, bool)> {
-    let held = native::held();
-    command::typed(event, held).filter(|_| !held.alt_key()).map(|letter| (letter, held.shift_key()))
-}
-
-/// 這個快捷鍵要找什麼
-const fn shortcut(key: (char, bool)) -> Option<JumpTo> {
-    match key {
-        ('k', false) => Some(JumpTo::Places),
-        ('p', false) => Some(JumpTo::Files),
-        ('f', true) => Some(JumpTo::Chats),
-        _ => None,
-    }
-}
-
-/// 處理了就回傳真，按鍵不再往下送
-pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
-    let WindowEvent::KeyboardInput { event, .. } = event else {
-        return false;
-    };
-    if event.state != ElementState::Pressed || event.repeat {
-        return false;
-    }
-    let to = command_key(event).and_then(shortcut);
-    let Some((to, gui)) = to.zip(gui.upgrade()) else {
-        return false;
-    };
-    show(&gui, to);
-    true
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {

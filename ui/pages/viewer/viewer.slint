@@ -1,5 +1,6 @@
 import { ListView, ScrollView } from "../../controls/scroll/view.slint";
 import { CommitTrace, TraceChip } from "trace.slint";
+import { Keys } from "../../keys.slint";
 import { Inspector } from "../inspector/state.slint";
 import { Theme } from "../../theme.slint";
 import { Icon, IconButton } from "../../controls/button.slint";
@@ -137,7 +138,7 @@ export component ViewerPage inherits VerticalLayout {
         vertical-stretch: 0;
         IconButton {
             icon: @image-url("../../icons/search.svg");
-            label: @tr("Find in this log (Cmd+F)");
+            label: @tr("Find in this log") + Keys.find-hint;
             clicked => { Inspector.view-finding = true; }
         }
     }

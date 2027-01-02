@@ -26,7 +26,8 @@ use super::super::super::ui::AppWindow;
 use super::run::run;
 use super::status::{facts, status};
 use super::{Action, Column, Row, describe};
-use crate::model::menubar::{Command, Key, Role};
+use crate::model::menubar::{Command, Role};
+use crate::model::shortcuts::key::Key;
 use am_core::locale::tr;
 
 #[derive(Default)]
@@ -202,7 +203,7 @@ fn add(
                 Action::Command(command) => system(*command),
                 Action::Tab(_) => None,
             };
-            let made = item(thread, title, Some(standard.unwrap_or_else(|| sel!(chosen:))), letter(*key));
+            let made = item(thread, title, Some(standard.unwrap_or_else(|| sel!(chosen:))), &letter(*key));
             if let Some(shortcut) = key {
                 made.setKeyEquivalentModifierMask(mask(*shortcut));
             }
@@ -218,8 +219,9 @@ fn add(
     }
 }
 
-fn letter(key: Option<Key>) -> &'static str {
-    key.map_or("", |one| one.letter)
+/// `keyEquivalent`：有 Shift 的字母用大寫
+fn letter(key: Option<Key>) -> String {
+    key.map_or_default(|one| if one.shift { one.letter.to_ascii_uppercase() } else { one.letter }.to_string())
 }
 
 fn mask(key: Key) -> NSEventModifierFlags {

@@ -9,8 +9,9 @@ mod tests;
 
 pub use native::{install, refresh};
 
-use super::super::{Gui, addons};
-use crate::model::menubar::{Command, Entry, Key, MENUS, Role};
+use super::super::{Gui, addons, keys};
+use crate::model::menubar::{Command, Entry, MENUS, Role};
+use crate::model::shortcuts::key::Key;
 
 /// 一個項目按下去做什麼
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +45,7 @@ fn describe(gui: &Gui) -> Vec<Column> {
                     let plugin = command.plugin();
                     if plugin.is_empty() || gui.enabled(plugin) {
                         let title = command.title().tr().to_owned();
-                        rows.push(Row::Item { action: Action::Command(command), title, key: command.key() });
+                        rows.push(Row::Item { action: Action::Command(command), title, key: keys::shown(command) });
                     }
                 }
                 Entry::Tabs => rows.extend(addons::tab::every(gui).into_iter().map(|(name, title)| Row::Item {

@@ -49,7 +49,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Terminal { .. }
         | Action::OpenFile { .. }
         | Action::Config { .. }
-        | Action::Shortcuts
+        | Action::Shortcuts { .. }
         | Action::Paths
         // 找到是哪個 extension 之後才查
         | Action::Extension(_)

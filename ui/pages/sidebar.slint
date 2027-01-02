@@ -10,6 +10,7 @@ import { TreeMenu, TreeRow } from "tree.slint";
 import { Features } from "features.slint";
 import { WaitingEntry } from "waiting.slint";
 import { Jump } from "../dialogs/jump.slint";
+import { Keys } from "../keys.slint";
 import { ReferDrag } from "../controls/refer/drag.slint";
 
 component Measured inherits Text {
@@ -180,9 +181,9 @@ export component Sidebar inherits Rectangle {
                 }
                 find := PopupMenu {
                     entries: [
-                        { id: "places", title: @tr("Jump to…"), shortcut: "Cmd+K", hidden: !Features.jump },
-                        { id: "files", title: @tr("Files"), shortcut: "Cmd+P", hidden: !Features.jump },
-                        { id: "chats", title: @tr("Search all conversations"), shortcut: "Shift+Cmd+F", hidden: !Features.chats },
+                        { id: "places", title: @tr("Jump to…"), shortcut: Keys.places, hidden: !Features.jump },
+                        { id: "files", title: @tr("Files"), shortcut: Keys.files, hidden: !Features.jump },
+                        { id: "chats", title: @tr("Search all conversations"), shortcut: Keys.chats, hidden: !Features.chats },
                     ];
                     chosen(id) => { Jump.open(id); }
                 }

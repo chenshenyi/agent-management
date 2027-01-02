@@ -29,7 +29,7 @@ use crate::system::config::{Change, Config};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 
-const PAGE_SETTINGS: i32 = 1;
+pub const PAGE_SETTINGS: i32 = 1;
 /// 平常收著的那一節（`model::settings::PARTS` 的代號）
 const ADVANCED: &str = "advanced";
 
@@ -279,13 +279,28 @@ pub fn relabel(gui: &Gui) {
 
 fn write(gui: &Gui, changes: &[Change]) -> Outcome {
     {
-        let mut context = gui.context.borrow_mut();
+        let context = gui.context.borrow();
         config::set_global(&context, changes)?;
+    }
+    saved(gui)
+}
+
+/// 全域設定檔剛由這個視窗寫好：重讀
+fn saved(gui: &Gui) -> Outcome {
+    {
+        let mut context = gui.context.borrow_mut();
         context.config = Config::load(&context.local.config_file())?;
     }
     // 自己寫的：記下修改時間，免得被當成別處改過、把結果訊息清掉
     gui.seen.set(external::stamps(gui));
     gui.fill_form();
+    Ok(())
+}
+
+/// 快捷鍵改好了：重讀設定，分頁的內容跟著換；這一頁其他沒存的不動
+pub fn reload(gui: &Gui, window: &AppWindow) -> Outcome {
+    saved(gui)?;
+    folder::fill(gui, window);
     Ok(())
 }
 

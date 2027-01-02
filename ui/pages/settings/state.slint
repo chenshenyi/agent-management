@@ -163,8 +163,13 @@ export struct WorktreeLine {
 
 // 快捷鍵頁：在哪裡有效一組，一列是按鍵與它做什麼
 export struct ShortcutRow {
+    // 能改的動作代號；空的是固定的
+    id: string,
+    // 空的是沒有快捷鍵
     keys: string,
     action: string,
+    // 不是預設的
+    changed: bool,
 }
 
 export struct ShortcutGroup {
@@ -174,6 +179,8 @@ export struct ShortcutGroup {
 
 export global Settings {
     in property <[ShortcutGroup]> shortcuts;
+    // 有改過的快捷鍵
+    in property <bool> shortcuts-changed;
     // 全部設定在同一份清單，畫面挑要顯示的：切分頁時沒儲存的改動還在
     in-out property <[SettingRow]> rows;
     in property <[PartRow]> parts;

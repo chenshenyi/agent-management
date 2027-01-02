@@ -3,6 +3,8 @@
 use super::{
     ALLOW, COMMANDS, CONDITIONS, DISABLED, FILES_PREFIX, Kind, LOCALES_PREFIX, REQUIRES, SETTINGS, external, plugins,
 };
+use crate::model::shortcuts::bindings::{self as shortcuts, Bindings};
+use crate::model::shortcuts::key::Key;
 use crate::system::config::{Change, Config};
 use am_core::locale::tr;
 use am_core::trf;
@@ -40,6 +42,9 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
             if let Some(name) = key.strip_prefix(LOCALES_PREFIX) {
                 return config.plugins.locales.get(name).map_or_default(|code| one(code));
             }
+            if let Some(id) = key.strip_prefix(shortcuts::PREFIX) {
+                return one(&Bindings::of(&config.shortcuts).label(id));
+            }
             let extension = key.strip_prefix(FILES_PREFIX).unwrap_or_default();
             config.open.files.get(extension).map_or_default(|app| one(app))
         }
@@ -51,6 +56,9 @@ fn kind_of(key: &str) -> Result<Kind, String> {
         return Ok(Kind::List);
     }
     if key.strip_prefix(LOCALES_PREFIX).is_some_and(external::valid_name) {
+        return Ok(Kind::Text);
+    }
+    if key.strip_prefix(shortcuts::PREFIX).is_some_and(shortcuts::exists) {
         return Ok(Kind::Text);
     }
     if let Some(extension) = key.strip_prefix(FILES_PREFIX) {
@@ -79,6 +87,11 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
                 return Err(trf!("{key} takes exactly one value", key));
             }
         }
+    }
+    if key.starts_with(shortcuts::PREFIX)
+        && let Some(keys) = values.iter().flatten().find(|one| !one.is_empty())
+    {
+        Key::parse(keys)?;
     }
     if key == DISABLED
         // 內建的只有選用功能能停；其他名稱是外部 plugin 的

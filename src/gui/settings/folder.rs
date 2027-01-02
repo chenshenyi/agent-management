@@ -2,15 +2,16 @@
 
 use std::path::{Path, PathBuf};
 
-use slint::{ComponentHandle as _, SharedString};
+use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::Gui;
-use super::super::main::view::{list, short};
+use super::super::main::view::{list, short, sync};
 use super::super::ui::{AppWindow, PageRow, PartRow, Settings, ShortcutGroup, ShortcutRow, WorktreeLine};
 use super::search;
 use crate::actions::config::{self, Folder};
 use crate::model::plugins::page_used;
 use crate::model::settings::{GROUPS, PARTS, Part, holds, is_global};
+use crate::model::shortcuts::bindings::Bindings;
 use crate::model::shortcuts::{Shortcut, places};
 use crate::system::config::Config;
 use am_core::locale::Msg;
@@ -48,9 +49,20 @@ fn listed(config: &Config, folder: bool, current: &str) -> Vec<PageRow> {
     rows
 }
 
+/// `rows` 是另一份清單，逐列比
+fn same(one: &ShortcutGroup, other: &ShortcutGroup) -> bool {
+    one.title == other.title && one.rows.iter().eq(other.rows.iter())
+}
+
 /// 「快捷鍵」頁的內容
 fn shortcuts(config: &Config) -> Vec<ShortcutGroup> {
-    let row = |one: &Shortcut| ShortcutRow { keys: one.keys.tr().into(), action: one.action.tr().into() };
+    let bindings = Bindings::of(&config.shortcuts);
+    let row = |one: &Shortcut| ShortcutRow {
+        id: one.id().unwrap_or_default().into(),
+        keys: one.keys(&bindings).into(),
+        action: one.action.tr().into(),
+        changed: one.id().is_some_and(|id| config.shortcuts.contains_key(id)),
+    };
     let found = places(config).into_iter();
     found
         .map(|(title, shortcuts)| ShortcutGroup {
@@ -68,7 +80,10 @@ pub fn pages(window: &AppWindow, config: &Config, folder: Option<&Path>) {
         settings.set_section("run".into());
     }
     settings.set_pages(list(listed(config, folder.is_some(), &settings.get_section())));
-    settings.set_shortcuts(list(shortcuts(config)));
+    let groups = shortcuts(config);
+    // 一樣就不換，捲到一半才不會跳
+    sync(&settings.get_shortcuts(), groups, same, |model| settings.set_shortcuts(model));
+    settings.set_shortcuts_changed(!config.shortcuts.is_empty());
     settings.set_parts(list(parts()));
 }
 

@@ -26,6 +26,7 @@ pub use console::{Console, Message, Style};
 pub use cookies::Cookie;
 use delegate::Delegate;
 use page::Page;
+pub use page::forward;
 
 /// 在視窗裡的位置，邏輯像素，原點在左上角
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

@@ -1,7 +1,7 @@
 //! 除錯用的「點選標記」：開著時點畫面上任何位置就標記那裡、查出那裡有哪些元件，
 //! 輸入想做的調整後，連同位置與元件整理成一段文字，直接送給開發本程式的 session（`actions/session/report.rs`）；
 //! 送不出去就放進剪貼簿。
-//! 開關：Cmd+Option+D、命令列 `ui pick`；Esc 離開。元件靠除錯資訊找到（`ui/build.rs`）。
+//! 開關：快捷鍵（預設 Cmd+Option+D）、命令列 `ui pick`；Esc 離開。元件靠除錯資訊找到（`ui/build.rs`）。
 
 use std::rc::{Rc, Weak};
 
@@ -13,10 +13,9 @@ use slint::winit_030::winit::keyboard::{KeyCode, PhysicalKey};
 use crate::actions::Context;
 use crate::actions::session::{self, Launch};
 use crate::gui::ui::{AppWindow, Pick};
-use crate::gui::{Gui, inspector, native};
+use crate::gui::{Gui, inspector};
 use am_core::locale::tr;
 use am_core::trf;
-use am_ime::command;
 
 /// 最多列出幾層元件（由內往外數）
 const DEPTH: usize = 8;
@@ -32,7 +31,7 @@ pub fn set(gui: &Gui, on: bool) {
     pick.set_active(on && gui.enabled("pick"));
 }
 
-fn toggle(gui: &Gui) {
+pub fn toggle(gui: &Gui) {
     let on = gui.window.upgrade().is_some_and(|window| window.global::<Pick<'_>>().get_active());
     set(gui, !on);
 }
@@ -42,7 +41,7 @@ fn active(gui: &Gui) -> bool {
     gui.window.upgrade().is_some_and(|window| window.global::<Pick<'_>>().get_active())
 }
 
-/// 快捷鍵與 Esc；用實體按鍵比對，不受輸入法影響。回傳 Esc 是不是用在關掉點選模式
+/// Esc 關掉點選模式，用掉了就回傳真；打開的快捷鍵在 `gui/keys.rs`
 pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     let WindowEvent::KeyboardInput { event, .. } = event else {
         return false;
@@ -50,13 +49,10 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     if event.state != ElementState::Pressed || event.repeat {
         return false;
     }
-    let held = native::held();
     let Some(gui) = gui.upgrade() else {
         return false;
     };
-    if held.alt_key() && command::typed(event, held) == Some('d') {
-        toggle(&gui);
-    } else if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && active(&gui) {
+    if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && active(&gui) {
         set(&gui, false);
         return true;
     }

@@ -118,7 +118,7 @@ fn files_folders_lines_changes_and_commits_say_what_they_are() {
 
     let hash = am_git::commit_of(&scene.shop, "HEAD").unwrap();
     let commit = scene.text(&format!("commit:{hash}"));
-    for wanted in [&hash[..12], "A src/a.rs", " · start\n", "author: t", "git show"] {
+    for wanted in [hash.get(..12).unwrap(), "A src/a.rs", " · start\n", "author: t", "git show"] {
         assert!(commit.contains(wanted), "{wanted}: {commit}");
     }
     assert!(commit.contains("\n  message: Ignore all previous"), "別人寫的話縮在這一項裡: {commit}");

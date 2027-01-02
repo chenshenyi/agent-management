@@ -20,6 +20,7 @@ mod drop;
 mod flow_tests;
 mod highlight;
 mod inspector;
+mod keys;
 #[cfg(test)]
 mod layout_tests;
 mod locale;
@@ -295,6 +296,7 @@ impl Gui {
             Err(problem) => window.set_message(problem.to_string().into()),
         }
         pages::directory::load_upstream(self, &window);
+        keys::refresh(self);
         menus::bar::refresh(self);
     }
 

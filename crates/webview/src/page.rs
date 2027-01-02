@@ -1,6 +1,7 @@
 //! 網頁元件本身，多處理鍵盤快捷鍵。
 //! 拷貝、貼上等快捷鍵在這裡直接交給網頁，不靠選單列的「編輯」：選單列只在網頁元件不處理時才收得到。
 
+use std::cell::RefCell;
 use std::ptr;
 
 use objc2::rc::Retained;
@@ -24,22 +25,36 @@ enum Shortcut {
     App,
 }
 
-/// 主程式在哪裡都能用的快捷鍵
-fn everywhere(key: &str, shift: bool, option: bool) -> bool {
-    matches!((key, shift, option), ("k" | "p", false, false) | ("f", true, false) | ("d", false, true))
+/// 一組 Cmd 快捷鍵：小寫的字、有沒有 Shift、有沒有 Option
+pub type Combo = (char, bool, bool);
+
+thread_local! {
+    /// 要轉交給主程式的：在哪裡都能用的，與看網頁時才用的。一開始是預設的那幾個
+    static FORWARDED: RefCell<(Vec<Combo>, Vec<Combo>)> = RefCell::new((
+        vec![('k', false, false), ('p', false, false), ('f', true, false), ('d', false, true)],
+        vec![('l', false, false), ('r', false, false), ('[', false, false), (']', false, false)],
+    ));
+}
+
+/// 使用者改了快捷鍵。不在裡面的由網頁、終端機自己處理，再來才輪到選單列
+pub fn forward(everywhere: Vec<Combo>, page: Vec<Combo>) {
+    FORWARDED.set((everywhere, page));
 }
 
 /// `key` 是小寫字母。終端機的全選與拷貝由它自己處理（`assets/terminal.js`），網頁元件看不到選了什麼
 fn shortcut(terminal: bool, key: &str, shift: bool, option: bool) -> Option<Shortcut> {
+    let combo = key.chars().next().map(|letter| (letter, shift, option));
+    let ours = FORWARDED.with_borrow(|(everywhere, page)| {
+        combo.is_some_and(|one| everywhere.contains(&one) || (!terminal && page.contains(&one)))
+    });
     match (key, shift, option) {
-        _ if everywhere(key, shift, option) => Some(Shortcut::App),
+        _ if ours => Some(Shortcut::App),
         ("v", false, false) => Some(Shortcut::Edit(sel!(paste:))),
         _ if terminal => None,
         ("c", false, false) => Some(Shortcut::Edit(sel!(copy:))),
         ("x", false, false) => Some(Shortcut::Edit(sel!(cut:))),
         ("a", false, false) => Some(Shortcut::Edit(sel!(selectAll:))),
         ("z", again, false) => Some(Shortcut::Undo { again }),
-        ("l" | "r" | "[" | "]", false, false) => Some(Shortcut::App),
         _ => None,
     }
 }

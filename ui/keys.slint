@@ -1,0 +1,22 @@
+// Cmd 快捷鍵：能改的都在設定的「快捷鍵」頁，這裡是各處要用的（`gui/keys.rs` 填）
+export global Keys {
+    // 提示與選單上寫的按鍵；沒有快捷鍵是空的
+    in property <string> places;
+    in property <string> files;
+    in property <string> chats;
+    in property <string> find;
+    // 接在按鈕說明後面：「 (Cmd+F)」
+    out property <string> find-hint: self.find == "" ? "" : " (" + self.find + ")";
+    // 按住 Cmd 時按下的字（加 Shift、Option）是哪個動作；不是是空的
+    pure callback action(string, bool, bool) -> string;
+
+    // 正在錄哪個動作的按鍵
+    in-out property <string> recording;
+    // 沒改成的原因，與它是哪個動作的
+    in property <string> problem;
+    in property <string> problem-at;
+    callback record(string);
+    callback clear(string);
+    callback reset(string);
+    callback reset-all();
+}

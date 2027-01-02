@@ -1,3 +1,4 @@
+import { Keys } from "../../keys.slint";
 import { Theme } from "../../theme.slint";
 import { IconButton } from "../../controls/button.slint";
 import { EditMenu, PopupMenu } from "../../controls/popup/menu.slint";
@@ -155,18 +156,20 @@ export component CodeEditor inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 capture-key-pressed(event) => {
-                    // 注音作用中 S、F、G 鍵是「ㄋ」「ㄑ」「ㄕ」
-                    if (event.modifiers.control && event.text == "s") {
-                        Editor.save(true);
-                        return accept;
-                    }
-                    if (event.modifiers.control && !event.modifiers.shift && event.text == "f") {
-                        Editor.look();
-                        return accept;
-                    }
-                    if (event.modifiers.control && (event.text == "g" || event.text == "G")) {
-                        Editor.seek(event.modifiers.shift ? -1 : 1);
-                        return accept;
+                    if (event.modifiers.control) {
+                        let action = Keys.action(event.text, event.modifiers.shift, event.modifiers.alt);
+                        if (action == "save") {
+                            Editor.save(true);
+                            return accept;
+                        }
+                        if (action == "find") {
+                            Editor.look();
+                            return accept;
+                        }
+                        if (action == "find-next" || action == "find-previous") {
+                            Editor.seek(action == "find-next" ? 1 : -1);
+                            return accept;
+                        }
                     }
                     if (input.preedit-text != "") {
                         return reject;
@@ -321,9 +324,12 @@ export component FindBar inherits HorizontalLayout {
                 root.seek(-1);
                 return accept;
             }
-            if (event.modifiers.control && (event.text == "g" || event.text == "G")) {
-                root.seek(event.modifiers.shift ? -1 : 1);
-                return accept;
+            if (event.modifiers.control) {
+                let action = Keys.action(event.text, event.modifiers.shift, event.modifiers.alt);
+                if (action == "find-next" || action == "find-previous") {
+                    root.seek(action == "find-next" ? 1 : -1);
+                    return accept;
+                }
             }
             return reject;
         }

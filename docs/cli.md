@@ -161,7 +161,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 在這裡停用的技能與 MCP 伺服器（不執行 claude） | `claude disabled` | `{skills, servers}` |
 | 右側欄的「記憶」分頁：清單、看、改（視窗裡在中間欄）、移到垃圾桶、新的 `CLAUDE.md`（`--generate` 請 agent 寫，用一次額度） | `memory list｜show <檔案>｜write <檔案>｜rm <檔案>｜new [--generate]`，都可以加 `--dir`；`write` 的內容從 stdin 給 | `[{kind, path, label}]`；`show`：`{path, text}` |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
-| 快捷鍵頁（不列移除掉的 extension 的） | `shortcuts` | `[{place, keys, action}]` |
+| 快捷鍵頁（不列移除掉的 extension 的）；錄新的按鍵、不用快捷鍵、恢復預設、全部恢復預設 | `shortcuts`；`shortcuts set <id> <按鍵>`（例如 `Cmd+N`、`Shift+Cmd+J`）、`shortcuts clear <id>`、`shortcuts reset <id>`、`shortcuts reset --all` | `[{place, keys, action, id, default}]`（不能改的 `id`、`default` 是 `null`） |
 | 設定頁上方「略過了不認得的設定」的提示 | `config [--dir <資料夾>] unknown`（`config list` 的文字輸出最後也會列） | `[{file, key}]` |
 | 設定頁右側欄的搜尋框 | `config [--dir <資料夾>] search <字>…`；打開找到的用 `ui settings --section <page>` 或 `--extension <extension>` | `[{page, key, plugin, title, place}]`（`key`、`plugin` 沒有是 `null`） |
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `default`、`global` 或資料夾 |

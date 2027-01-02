@@ -29,6 +29,8 @@ pub struct Config {
     pub appearance: Appearance,
     pub merge: Merge,
     pub gitlab: Gitlab,
+    /// 動作的代號 → 使用者選的快捷鍵；空的是不用快捷鍵（`model::shortcuts::bindings`）
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 /// 核可合併之前要符合什麼

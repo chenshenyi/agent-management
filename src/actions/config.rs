@@ -14,6 +14,7 @@ use crate::model::layers::{self, FOLDER_FILE, Grid, Layer, Resolved, Unknown, re
 use crate::model::lookup::{self, Candidate, Hit};
 use crate::model::plugins;
 use crate::model::settings::SETTINGS;
+use crate::model::shortcuts::bindings::PREFIX as SHORTCUTS;
 use crate::system::config::{Change, Config, edit};
 use am_core::file;
 use am_core::locale::tr;
@@ -202,7 +203,9 @@ pub fn set(context: &Context, directory: &Path, changes: &[Change]) -> Outcome {
     if changes.is_empty() {
         return Ok(());
     }
-    if let Some(change) = changes.iter().find(|one| one.key.starts_with("plugins.")) {
+    if let Some(change) =
+        changes.iter().find(|one| ["plugins.", SHORTCUTS].iter().any(|start| one.key.starts_with(start)))
+    {
         return Err(Problem::Refused(trf!("{key} can only be set globally", key = change.key)));
     }
     let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;

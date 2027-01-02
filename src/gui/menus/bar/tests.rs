@@ -21,7 +21,7 @@ fn listed(stage: &Stage) -> Vec<(String, Vec<String>)> {
             Row::Separator => "-".to_owned(),
             Row::Services => "Services".to_owned(),
             Row::Item { action: Action::Tab(name), .. } => format!("tab:{name}"),
-            Row::Item { title, key, .. } => key.map_or_else(|| title.clone(), |key| format!("{title} [{}]", key.label)),
+            Row::Item { title, key, .. } => key.map_or_else(|| title.clone(), |key| format!("{title} [{key}]")),
         };
         rows.into_iter().map(one).collect()
     };

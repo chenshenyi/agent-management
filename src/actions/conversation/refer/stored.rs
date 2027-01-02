@@ -1,5 +1,7 @@
 //! 本程式記著的東西：待辦、快速指令、佇列、書籤、記憶、session、網頁。
 
+use std::iter;
+
 use super::{Ask, Reference, Resolved, clipped, gone, needs};
 use crate::actions::claude::memory;
 use crate::actions::plugins;
@@ -46,8 +48,8 @@ pub(super) fn todo(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
         vec!["todo", "set", &item.id, "--wait", "user|others|system|none", "--what", "…", "--dir", &folder],
         vec!["todo", "kind", &item.id, "todo|decision|review|running", "--dir", &folder],
     ];
-    let found = Ask::item("todo", (&item.id, &item.text), &facts, &commands);
-    Ok(Resolved { label: item.text.clone(), icon: "todo", item: found })
+    let referred = Ask::item("todo", (&item.id, &item.text), &facts, &commands);
+    Ok(Resolved { label: item.text.clone(), icon: "todo", item: referred })
 }
 
 pub(super) fn quick(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
@@ -103,7 +105,7 @@ pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolve
     let found = answer.referenced.ok_or_else(|| gone(reference))?;
     let title = &provider.manifest.title;
     let own = found.facts.iter().map(|(key, value)| (key.as_str(), value.as_str()));
-    let facts: Vec<(&str, &str)> = [("extension", title.as_str())].into_iter().chain(own).collect();
+    let facts: Vec<(&str, &str)> = iter::once(("extension", title.as_str())).chain(own).collect();
     // 只能叫 agent 跑它自己的子命令
     let commands: Vec<Vec<&str>> = found
         .commands
@@ -136,7 +138,7 @@ pub(super) fn session(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved>
     let facts = [("folder", folder.as_str()), ("state", state.label())];
     let commands = [vec!["show", &one.id], vec!["send", &one.id, "…"]];
     let item = Ask::item("session", (&one.id, &one.title), &facts, &commands);
-    Ok(Resolved { label: one.title.clone(), icon: "session", item })
+    Ok(Resolved { label: one.title, icon: "session", item })
 }
 
 pub(super) fn web(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {

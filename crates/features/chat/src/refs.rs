@@ -18,6 +18,8 @@ const OPEN: &str = "<refs>\n";
 const CLOSE: &str = "</refs>";
 const SEPARATOR: &str = " · ";
 /// 附加的檔案用的種類
+use std::iter;
+
 pub const ATTACHMENT: &str = "attachment";
 /// 代號就是路徑、後面沒有名稱的種類
 const PLACES: [&str; 6] = ["file", "folder", "line", "change", "memory", ATTACHMENT];
@@ -83,7 +85,7 @@ impl Item {
             }
         });
         let commands = self.commands.iter().map(|one| format!("  cli: {}", flat(one)));
-        let lines: Vec<String> = [head].into_iter().chain(facts).chain(commands).collect();
+        let lines: Vec<String> = iter::once(head).chain(facts).chain(commands).collect();
         format!("{}\n", lines.join("\n"))
     }
 }

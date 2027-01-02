@@ -12,7 +12,7 @@ use slint::winit_030::{EventResult, WinitWindowAccessor as _};
 use super::addons::tab::order;
 use super::main::handover;
 use super::ui::AppWindow;
-use super::{Gui, dialogs, drop, refer, web};
+use super::{Gui, dialogs, drop, keys, refer};
 
 thread_local! {
     /// 目前按著的修飾鍵（winit 的鍵盤事件不帶，要自己記）
@@ -36,10 +36,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         if dialogs::handle_pick(&gui, event) {
             return EventResult::PreventDefault;
         }
-        if dialogs::jump::handle(&gui, event) {
-            return EventResult::PreventDefault;
-        }
-        if web::handle(&gui, event) {
+        if keys::handle(&gui, event) {
             return EventResult::PreventDefault;
         }
         if let WindowEvent::KeyboardInput { event: key, .. } = event

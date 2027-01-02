@@ -226,8 +226,11 @@ enum Action {
     /// Language of the app: list, switch
     #[command(subcommand)]
     Language(language::Language),
-    /// List the keyboard shortcuts of the window
-    Shortcuts,
+    /// List the keyboard shortcuts of the window, or change one
+    Shortcuts {
+        #[command(subcommand)]
+        change: Option<settings::Shortcut>,
+    },
     /// List where this app keeps its files on this computer
     Paths,
     /// Control the open window
@@ -339,7 +342,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Plugin(action) => plugin::run(context, output, action),
         Action::Language(action) => language::run(context, output, action),
         Action::Theme(action) => theme::run(context, output, action),
-        Action::Shortcuts => settings::shortcuts(context, output),
+        Action::Shortcuts { change } => settings::shortcuts(context, output, change),
         Action::Paths => settings::paths(context, output),
         Action::Ui(action) => panel::ui(context, action),
         Action::Probe => probe::probe(context, output),
@@ -356,7 +359,10 @@ fn start_check(context: &Context, action: &Action, problem: Option<Problem>, mig
     }
     match problem {
         Some(problem)
-            if !matches!(action, Action::Config { .. } | Action::Paths | Action::Shortcuts | Action::Hook { .. }) =>
+            if !matches!(
+                action,
+                Action::Config { .. } | Action::Paths | Action::Shortcuts { .. } | Action::Hook { .. }
+            ) =>
         {
             Err(problem)
         }

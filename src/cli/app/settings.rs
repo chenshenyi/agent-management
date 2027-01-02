@@ -8,10 +8,13 @@ use clap::Subcommand;
 use serde_json::{Value, json};
 
 use crate::actions::config::{self as actions, Folder};
+use crate::actions::look::{self, shortcuts::To};
 use crate::actions::{Context, refuse_agents};
 use crate::cli::output::Output;
 use crate::model::layers::Resolved;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
+use crate::model::shortcuts::bindings::{Bindings, PREFIX, default_label};
+use crate::model::shortcuts::key::Key;
 use crate::model::shortcuts::places;
 use crate::system::config::{Change, Config as Settings};
 use am_core::locale::tr;
@@ -226,7 +229,16 @@ pub fn config(context: &Context, output: Output, action: Config, directory: Opti
                     tr("Write `--dir` before `set`: `config --dir <folder> set …`").to_owned(),
                 ));
             }
-            write(context, directory, change(&key, Some(values)).map_err(Problem::Refused)?)?;
+            let change = change(&key, Some(values)).map_err(Problem::Refused)?;
+            // 快捷鍵還要看有沒有被別的動作用著，跟 `shortcuts set` 走同一條路
+            if let (Some(id), None, [keys]) =
+                (key.strip_prefix(PREFIX), directory, change.values.as_deref().unwrap_or_default())
+            {
+                let to =
+                    if keys.is_empty() { To::Nothing } else { To::Key(Key::parse(keys).map_err(Problem::Refused)?) };
+                return look::shortcuts::change(context, id, to);
+            }
+            write(context, directory, change)?;
         }
         Config::Unset { key } => write(context, directory, change(&key, None).map_err(Problem::Refused)?)?,
         Config::Trust { yes } => return trust(context, output, directory, yes),
@@ -234,15 +246,56 @@ pub fn config(context: &Context, output: Output, action: Config, directory: Opti
     Ok(())
 }
 
-#[expect(clippy::unnecessary_wraps, reason = "跟其他命令同一個型別，分派表才能一行一個")]
-pub fn shortcuts(context: &Context, output: Output) -> Outcome {
+#[derive(Debug, Subcommand)]
+pub enum Shortcut {
+    /// Give an action other keys, e.g. `shortcuts set new-session Cmd+N`; `shortcuts` lists the ids
+    Set { id: String, keys: String },
+    /// Use no shortcut for an action
+    Clear { id: String },
+    /// Go back to the default shortcut
+    Reset {
+        #[arg(required_unless_present = "all")]
+        id: Option<String>,
+        /// All of them
+        #[arg(long, conflicts_with = "id")]
+        all: bool,
+    },
+}
+
+pub fn shortcuts(context: &Context, output: Output, change: Option<Shortcut>) -> Outcome {
+    match change {
+        None => {
+            list_shortcuts(context, output);
+            Ok(())
+        }
+        Some(Shortcut::Set { id, keys }) => {
+            look::shortcuts::change(context, &id, To::Key(Key::parse(&keys).map_err(Problem::Refused)?))
+        }
+        Some(Shortcut::Clear { id }) => look::shortcuts::change(context, &id, To::Nothing),
+        Some(Shortcut::Reset { id: Some(id), .. }) => look::shortcuts::change(context, &id, To::Default),
+        Some(Shortcut::Reset { id: None, .. }) => look::shortcuts::reset_all(context),
+    }
+}
+
+fn list_shortcuts(context: &Context, output: Output) {
+    let bindings = Bindings::of(&context.config.shortcuts);
     let found = places(&context.config);
     let all = || found.iter().flat_map(|(title, shortcuts)| shortcuts.iter().map(move |one| (title.tr(), one)));
-    let value = all().map(|(place, one)| json!({ "place": place, "keys": one.keys.tr(), "action": one.action.tr() }));
-    let lines: Vec<String> =
-        all().map(|(place, one)| format!("{place}  {}  {}", one.keys.tr(), one.action.tr())).collect();
+    let value = all().map(|(place, one)| {
+        json!({
+            "place": place, "keys": one.keys(&bindings), "action": one.action.tr(), "id": one.id(),
+            "default": one.id().map(default_label),
+        })
+    });
+    let lines: Vec<String> = all()
+        .map(|(place, one)| {
+            let keys = one.keys(&bindings);
+            let keys = if keys.is_empty() { "—" } else { &keys };
+            let id = one.id().map_or_default(|id| format!("  ({id})"));
+            format!("{place}  {keys}  {}{id}", one.action.tr())
+        })
+        .collect();
     output.emit(&value.collect(), &lines);
-    Ok(())
 }
 
 #[expect(clippy::unnecessary_wraps, reason = "跟其他命令同一個型別，分派表才能一行一個")]
