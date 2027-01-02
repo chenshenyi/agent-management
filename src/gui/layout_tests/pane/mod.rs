@@ -12,6 +12,7 @@ mod approval;
 mod graph;
 mod quick;
 mod rows;
+mod scroll;
 mod stack;
 pub(super) mod tabs;
 mod tree;

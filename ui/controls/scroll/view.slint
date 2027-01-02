@@ -1,0 +1,60 @@
+// 可以捲的範圍。用法跟 std-widgets 的同名元件一樣，只是捲動指示換成自己的。
+// 編譯器照「ListView」這個名稱與下面幾個屬性，認出裡面的 for 只要做看得到的那幾列，所以名稱不能改
+
+import { ScrollBar } from "bar.slint";
+
+export component ScrollView {
+    out property <length> visible-width <=> flick.width;
+    out property <length> visible-height <=> flick.height;
+    in-out property <length> content-width <=> flick.content-width;
+    in-out property <length> content-height <=> flick.content-height;
+    in-out property <length> content-x <=> flick.content-x;
+    in-out property <length> content-y <=> flick.content-y;
+    in property <ScrollBarPolicy> vertical-scrollbar-policy <=> vertical.policy;
+    in property <ScrollBarPolicy> horizontal-scrollbar-policy <=> horizontal.policy;
+    callback scrolled <=> flick.flicked;
+    min-height: 50px;
+    min-width: 50px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    preferred-height: 100%;
+    preferred-width: 100%;
+
+    flick := Flickable {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        mouse-drag-pan-enabled: false;
+        content-y <=> vertical.value;
+        content-x <=> horizontal.value;
+        @children
+    }
+
+    vertical := ScrollBar {
+        x: parent.width - self.width;
+        y: 0px;
+        width: 12px;
+        height: horizontal.visible ? parent.height - horizontal.height : parent.height;
+        maximum: flick.content-height - flick.height;
+        page-size: flick.height;
+        scrolled => { root.scrolled(); }
+    }
+
+    horizontal := ScrollBar {
+        horizontal: true;
+        x: 0px;
+        y: parent.height - self.height;
+        width: vertical.visible ? parent.width - vertical.width : parent.width;
+        height: 12px;
+        maximum: flick.content-width - flick.width;
+        page-size: flick.width;
+        scrolled => { root.scrolled(); }
+    }
+}
+
+export component ListView inherits ScrollView {
+    accessible-role: list;
+    accessible-orientation: Orientation.vertical;
+    @children
+}

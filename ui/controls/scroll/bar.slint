@@ -1,0 +1,88 @@
+// 捲動指示：平常只是一條很淡的細線，捲動時深一點，指到才變粗、可以拖
+
+import { Theme } from "../../theme.slint";
+
+export component ScrollBar inherits Rectangle {
+    in property <bool> horizontal;
+    // 還能捲多遠、看得到多長
+    in property <length> maximum;
+    in property <length> page-size;
+    // 捲到哪裡（負的）
+    in-out property <length> value;
+    in property <ScrollBarPolicy> policy: ScrollBarPolicy.as-needed;
+    callback scrolled();
+    // 剛捲過
+    private property <bool> recent;
+    private property <bool> held: touch.has-hover || touch.pressed;
+    private property <length> track: (root.horizontal ? root.width : root.height) - 4px;
+    private property <length> size: root.maximum <= 0px ? 0px
+        : min(root.track, max(28px, root.track * (root.page-size / (root.maximum + root.page-size))));
+    private property <length> at: root.maximum <= 0px ? 0px
+        : 2px + (root.track - root.size) * clamp(-root.value / root.maximum, 0, 1);
+    private property <length> thick: root.held ? 7px : root.recent ? 4px : 3px;
+    visible: root.policy == ScrollBarPolicy.always-on || (root.policy == ScrollBarPolicy.as-needed && root.maximum > 0px);
+    changed value => {
+        root.recent = true;
+        // 沒在跑的計時器 restart 不會動
+        if (rest.running) {
+            rest.restart();
+        } else {
+            rest.start();
+        }
+    }
+    rest := Timer {
+        interval: 800ms;
+        running: false;
+        triggered => {
+            root.recent = false;
+            self.stop();
+        }
+    }
+    Rectangle {
+        x: root.horizontal ? root.at : root.width - self.width - 2px;
+        y: root.horizontal ? root.height - self.height - 2px : root.at;
+        width: root.horizontal ? root.size : root.thick;
+        height: root.horizontal ? root.thick : root.size;
+        border-radius: root.thick / 2;
+        background: Theme.text.with-alpha(root.held ? 0.38 : root.recent ? 0.26 : 0.1);
+        animate background { duration: 200ms; easing: ease-out; }
+    }
+    touch := TouchArea {
+        // 按下時指標與捲到的位置；內容變長時重新算起，才不會跳
+        private property <length> from;
+        private property <length> start;
+        private property <length> range;
+        function hold() {
+            self.from = root.horizontal ? self.mouse-x : self.mouse-y;
+            self.start = -root.value;
+            self.range = root.maximum;
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                self.hold();
+            }
+        }
+        moved => {
+            if (self.pressed && root.track > root.size) {
+                if (self.range != root.maximum) {
+                    self.hold();
+                }
+                root.value = -clamp(self.start
+                    + ((root.horizontal ? self.mouse-x : self.mouse-y) - self.from) * (root.maximum / (root.track - root.size)),
+                    0px, root.maximum);
+                root.scrolled();
+            }
+        }
+        scroll-event(event) => {
+            if (root.horizontal && event.delta-x != 0) {
+                root.value = clamp(root.value + event.delta-x, -root.maximum, 0px);
+                return accept;
+            }
+            if (!root.horizontal && event.delta-y != 0) {
+                root.value = clamp(root.value + event.delta-y, -root.maximum, 0px);
+                return accept;
+            }
+            reject
+        }
+    }
+}

@@ -1,8 +1,9 @@
 // 下拉選單
 
-import { ListView } from "std-widgets.slint";
+import { ListView } from "scroll/view.slint";
 import { Theme } from "../theme.slint";
 import { Icon } from "button.slint";
+import { FocusRing } from "field.slint";
 import { PopupCard } from "popup/popup-card.slint";
 
 component SelectItem inherits Rectangle {
@@ -78,7 +79,7 @@ export component Select inherits Rectangle {
     border-radius: Theme.radius-small;
     background: !root.enabled ? Theme.field : touch.has-hover ? Theme.card-hover : Theme.input;
     border-width: 1px;
-    border-color: keys.has-focus ? Theme.focus : Theme.input-border;
+    border-color: Theme.input-border;
     animate background { duration: 100ms; }
 
     function choose(index: int) {
@@ -88,16 +89,7 @@ export component Select inherits Rectangle {
         }
     }
 
-    // 取得焦點時外圈的光暈（同 TextField）
-    if keys.has-focus: Rectangle {
-        x: -3px;
-        y: -3px;
-        width: parent.width + 6px;
-        height: parent.height + 6px;
-        border-radius: parent.border-radius + 3px;
-        border-width: 3px;
-        border-color: Theme.focus.with-alpha(0.3);
-    }
+    if keys.has-focus: FocusRing { border-radius: parent.border-radius; }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 8px;

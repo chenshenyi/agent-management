@@ -2,6 +2,18 @@
 
 import { Theme } from "../theme.slint";
 import { EditMenu, PopupMenu } from "popup/menu.slint";
+import { ScrollBar } from "scroll/bar.slint";
+
+// 取得焦點的外框與光暈，全部畫在框裡面：畫到外面的話，貼著邊放的輸入框左右會被外層裁掉
+export component FocusRing inherits Rectangle {
+    border-width: 3px;
+    border-color: Theme.focus.with-alpha(0.3);
+    Rectangle {
+        border-radius: parent.border-radius;
+        border-width: 1px;
+        border-color: Theme.focus;
+    }
+}
 
 // 唯讀但可以選取、拷貝（Cmd+C、右鍵）的文字。Slint 的 Text 不能選，所以用唯讀的 TextInput
 export component SelectableText inherits TextInput {
@@ -91,19 +103,10 @@ export component TextField inherits Rectangle {
     height: Theme.control-height;
     border-radius: Theme.radius-small;
     background: Theme.input;
-    border-width: root.framed || input.has-focus ? 1px : 0px;
-    border-color: input.has-focus ? Theme.focus : Theme.input-border;
+    border-width: root.framed ? 1px : 0px;
+    border-color: Theme.input-border;
     opacity: root.enabled ? 1 : 0.5;
-    // 取得焦點時外圈的光暈
-    if input.has-focus: Rectangle {
-        x: -3px;
-        y: -3px;
-        width: parent.width + 6px;
-        height: parent.height + 6px;
-        border-radius: parent.border-radius + 3px;
-        border-width: 3px;
-        border-color: Theme.focus.with-alpha(0.3);
-    }
+    if input.has-focus: FocusRing { border-radius: parent.border-radius; }
     // 左右的留白也點得到；很窄的框留白佔了快一半
     TouchArea {
         mouse-cursor: MouseCursor.text;
@@ -197,6 +200,8 @@ export component TextArea inherits Rectangle {
         input.set-selection-offsets(position, position);
     }
     in property <bool> framed: true;
+    // 取得焦點時自己標出來；外面的卡片會標的（訊息輸入框）不用
+    in property <bool> ringed: root.framed;
     // Shift+Enter；單獨按 Enter 是換行（輸入法確認選字也用 Enter，不去攔）
     callback submitted();
     in-out property <string> text <=> input.text;
@@ -209,7 +214,8 @@ export component TextArea inherits Rectangle {
     border-radius: Theme.radius-small;
     background: Theme.input;
     border-width: root.framed ? 1px : 0px;
-    border-color: input.has-focus ? Theme.focus : Theme.input-border;
+    border-color: Theme.input-border;
+    if input.has-focus && root.ringed: FocusRing { border-radius: parent.border-radius; }
 
     Rectangle {
         x: 10px;
@@ -302,20 +308,14 @@ export component TextArea inherits Rectangle {
             }
             }
         }
-        // 內容超出輸入框時，右邊永遠顯示捲動指示（位置與長度跟著內容）
-        if input.height > flick.height + 1px: Rectangle {
-            x: parent.width - 4px;
-            y: 0px;
-            width: 3px;
-            height: parent.height;
-            Rectangle {
-                y: -flick.content-y / input.height * parent.height;
-                width: 3px;
-                height: max(18px, flick.height / input.height * parent.height);
-                border-radius: 1.5px;
-                background: Theme.tertiary.with-alpha(0.8);
-            }
-        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        width: 12px;
+        height: parent.height;
+        maximum: input.height - flick.height;
+        page-size: flick.height;
+        value <=> flick.content-y;
     }
     menu := PopupMenu {
         entries: EditMenu.of(input.has-selection, root.text != "");

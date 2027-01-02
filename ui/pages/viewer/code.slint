@@ -2,6 +2,7 @@ import { Theme } from "../../theme.slint";
 import { IconButton } from "../../controls/button.slint";
 import { EditMenu, PopupMenu } from "../../controls/popup/menu.slint";
 import { Caption, TextField } from "../../controls/field.slint";
+import { ScrollBar } from "../../controls/scroll/bar.slint";
 import { Inspector } from "../inspector/state.slint";
 
 export struct EditorLine {
@@ -72,11 +73,6 @@ component LineNumber inherits Text {
     font-size: Theme.font-code;
     horizontal-alignment: right;
     accessible-role: none;
-}
-
-component Scrolled inherits Rectangle {
-    border-radius: 1.5px;
-    background: Theme.tertiary.with-alpha(0.8);
 }
 
 // 改檔案的輸入框。字由墊在底下的一行一行畫（上色、行號），輸入框自己的字幾乎透明，只管游標、選取與打字。
@@ -160,15 +156,15 @@ export component CodeEditor inherits Rectangle {
                 height: parent.height;
                 capture-key-pressed(event) => {
                     // 注音作用中 S、F、G 鍵是「ㄋ」「ㄑ」「ㄕ」
-                    if (event.modifiers.control && (event.text == "s" || event.text == "\u{310b}")) {
+                    if (event.modifiers.control && event.text == "s") {
                         Editor.save(true);
                         return accept;
                     }
-                    if (event.modifiers.control && !event.modifiers.shift && (event.text == "f" || event.text == "\u{3111}")) {
+                    if (event.modifiers.control && !event.modifiers.shift && event.text == "f") {
                         Editor.look();
                         return accept;
                     }
-                    if (event.modifiers.control && (event.text == "g" || event.text == "G" || event.text == "\u{3115}")) {
+                    if (event.modifiers.control && (event.text == "g" || event.text == "G")) {
                         Editor.seek(event.modifiers.shift ? -1 : 1);
                         return accept;
                     }
@@ -281,18 +277,24 @@ export component CodeEditor inherits Rectangle {
             }
         }
     }
-    // 內容超出輸入框時永遠顯示捲動指示（位置與長度跟著內容）
-    if input.height > flick.height + 1px: Scrolled {
-        x: parent.width - 6px;
-        y: 8px - flick.content-y / input.height * body.height;
-        width: 3px;
-        height: max(18px, flick.height / input.height * body.height);
+    ScrollBar {
+        x: parent.width - self.width;
+        y: 8px;
+        width: 12px;
+        height: body.height;
+        maximum: input.height - flick.height;
+        page-size: flick.height;
+        value <=> flick.content-y;
     }
-    if flick.content-width > flick.width + 1px: Scrolled {
-        x: 4px + root.gutter - flick.content-x / flick.content-width * flick.width;
-        y: parent.height - 6px;
-        width: max(18px, flick.width / flick.content-width * flick.width);
-        height: 3px;
+    ScrollBar {
+        horizontal: true;
+        x: 4px + root.gutter;
+        y: parent.height - self.height;
+        width: flick.width;
+        height: 12px;
+        maximum: flick.content-width - flick.width;
+        page-size: flick.width;
+        value <=> flick.content-x;
     }
 }
 
@@ -319,7 +321,7 @@ export component FindBar inherits HorizontalLayout {
                 root.seek(-1);
                 return accept;
             }
-            if (event.modifiers.control && (event.text == "g" || event.text == "G" || event.text == "\u{3115}")) {
+            if (event.modifiers.control && (event.text == "g" || event.text == "G")) {
                 root.seek(event.modifiers.shift ? -1 : 1);
                 return accept;
             }

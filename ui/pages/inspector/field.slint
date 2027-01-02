@@ -129,6 +129,7 @@ export component FieldLine inherits HorizontalLayout {
     }
     if root.plain && root.field.multiline: TextArea {
         framed: false;
+        ringed: true;
         height: root.field.tall ? 200px : 70px;
         text: root.field.text;
         placeholder: root.field.placeholder;
